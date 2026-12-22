@@ -15,3 +15,48 @@ Field           Failure Rate   Top Error Code   Suggested Hint
 ---------------------------------------------------------------------------
 start_date      31%            date_parsing     Add ISO-8601 (YYYY-MM-DD) format & examples to Field(description=...)
 role            18%            literal_error    List exact allowed values in Field(description=...) or prompt
+
+
+## Quickstart: HTTP Adapter + Drift Analytics
+
+`pydantic-patch` separates **deterministic fixes** from **targeted LLM patches**, tracks **schema drift** even when a run eventually succeeds, and keeps the core package SDK-free via `HttpModelCaller`.
+
+```python
+import json
+
+from pydantic import BaseModel, Field
+
+from pydantic_patch import guard
+from pydantic_patch.adapters import HttpModelCaller
+from pydantic_patch.analytics import RunEvent, record_run, summarize_drift
+from pydantic_patch.policy import RetryPolicy
+
+
+class Invoice(BaseModel):
+    vendor: str
+    total: float = Field(gt=0)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+
+
+caller = HttpModelCaller(base_url="http://localhost:11434/v1", api_key=None)
+policy = RetryPolicy(
+    models=["qwen2.5-coder:7b", "gpt-4o-mini"],
+    max_llm_repairs_per_model=1,
+    max_total_llm_calls=3,
+)
+events: list[RunEvent] = []
+
+messy_payload = json.dumps({"vendor": "Acme", "total": -12.5, "currency": "usd"})
+result = guard(Invoice, messy_payload, caller, policy)
+record_run(events, "Invoice", result)
+
+print(
+    f"ok={result.ok} model={result.model_used} "
+    f"det_fixes={result.det_fixes} llm_calls={result.llm_calls} escalations={result.escalations}"
+)
+
+for drift in summarize_drift(events, "Invoice"):
+    print(
+        f"- {drift.loc}: rate={drift.failure_rate:.0%} "
+        f"top_code={drift.top_code} -> {drift.suggested_hint}"
+    )
