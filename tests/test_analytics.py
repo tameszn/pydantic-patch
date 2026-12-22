@@ -28,3 +28,16 @@ def test_drift_rate_and_hint():
     assert drift[0].loc == "age"
     assert drift[0].failure_rate == 0.5
     assert drift[0].suggested_hint
+
+def test_drift_is_counted_even_after_repair():
+    events: list[RunEvent] = []
+    bad = valid_user()
+    bad["age"] = 999
+
+    result = guard(User, json.dumps(bad), _PassCaller(), RetryPolicy(models=["fast"]))
+    record_run(events, "User", result)
+
+    assert result.ok is True                  # it was repaired...
+    drift = summarize_drift(events, "User")
+    assert drift[0].loc == "age"              # ...but the mistake is still recorded
+    assert drift[0].failure_rate == 1.0    

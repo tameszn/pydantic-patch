@@ -34,3 +34,12 @@ def test_does_not_touch_unfixable_error():
 
     assert fixed == []
     assert patched["age"] == 999
+
+def test_ambiguous_slash_and_dash_dates_are_skipped():
+    for raw_date in ("03/04/2026", "03-04-2026"):
+        bad = valid_record()
+        bad["start_date"] = raw_date
+        res = detect(Record, json.dumps(bad))
+        patched, fixed = apply_deterministic_fixes(Record, res.raw_dict, res.errors)
+        assert fixed == []
+        assert patched["start_date"] == raw_date    

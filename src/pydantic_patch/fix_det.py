@@ -1,4 +1,5 @@
 import copy
+import re
 from datetime import datetime
 from typing import Any, Literal, get_args, get_origin
 
@@ -7,6 +8,7 @@ from pydantic import BaseModel
 from pydantic_patch.models import FieldError, Loc
 
 _DATE_FORMATS = ("%Y/%m/%d", "%d-%m-%Y", "%Y.%m.%d", "%d/%m/%Y")
+_SLASH_OR_DASH_DATE_RE = re.compile(r"^\s*(\d{1,2})([/-])(\d{1,2})\2(\d{4})\s*$")
 
 
 def _get_field_annotation(schema: type[BaseModel], loc: Loc) -> Any | None:
@@ -49,6 +51,9 @@ def _set_at_loc(data: Any, loc: Loc, value: Any) -> bool:
     return False
 
 
+
+
+
 def _try_fix_literal(annotation: Any, bad_value: Any) -> tuple[bool, Any]:
     if get_origin(annotation) is not Literal or not isinstance(bad_value, str):
         return False, bad_value
@@ -58,11 +63,21 @@ def _try_fix_literal(annotation: Any, bad_value: Any) -> tuple[bool, Any]:
             return True, allowed
     return False, bad_value
 
+def _is_ambiguous_slash_or_dash_date(value: str) -> bool:
+    match = _SLASH_OR_DASH_DATE_RE.match(value)
+    if not match:
+        return False
+    first = int(match.group(1))
+    second = int(match.group(3))
+    return first <= 12 and second <= 12 and first != second
+
 
 def _try_fix_date(bad_value: Any) -> tuple[bool, Any]:
     if not isinstance(bad_value, str):
         return False, bad_value
     cleaned = bad_value.strip()
+    if _is_ambiguous_slash_or_dash_date(cleaned):
+        return False, bad_value
     for fmt in _DATE_FORMATS:
         try:
             return True, datetime.strptime(cleaned, fmt).date().isoformat()

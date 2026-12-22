@@ -19,17 +19,28 @@ class RunEvent:
 @dataclass
 class FieldDrift:
     loc: str
-    failure_rate: float      # fraction of runs where this loc failed (0.0 to 1.0)
+    failure_rate: float  # fraction of runs where this loc failed (0.0 to 1.0)
     top_code: str | None
     suggested_hint: str
 
 
 def record_run(events: list[RunEvent], schema_name: str, result: GuardResult) -> RunEvent:
+    seen_locs: set[str] = set()
     locs: list[str] = []
     codes: list[str] = []
+
+    for attempt in result.history:
+        for loc in attempt.error_locs:
+            if loc and loc not in seen_locs:
+                seen_locs.add(loc)
+                locs.append(loc)
+
     if result.last_detect is not None:
         for err in result.last_detect.errors:
-            locs.append(".".join(str(p) for p in err.loc) if err.loc else "<root>")
+            loc = ".".join(str(p) for p in err.loc) if err.loc else "<root>"
+            if loc not in seen_locs:
+                seen_locs.add(loc)
+                locs.append(loc)
             codes.append(err.code)
 
     event = RunEvent(
@@ -68,10 +79,9 @@ def summarize_drift(events: list[RunEvent], schema_name: str | None = None) -> l
     loc_code_counts: dict[str, Counter[str]] = {}
 
     for ev in scoped:
-        unique_locs = set(ev.error_locs)
-        for loc in unique_locs:
+        for loc in set(ev.error_locs):
             loc_run_counts[loc] += 1
-        for loc, code in zip(ev.error_locs, ev.error_codes):
+        for loc, code in zip(ev.error_locs, ev.error_codes, strict=False):
             loc_code_counts.setdefault(loc, Counter())[code] += 1
 
     report: list[FieldDrift] = []

@@ -44,3 +44,20 @@ def test_guard_escalates_after_max_repairs_per_model():
     assert out.data.age == 35
     assert out.escalations == 1
     assert out.model_used == "strong"
+
+
+def test_zero_repair_budget_does_not_escalate_or_call_llm():
+    bad = valid_user()
+    bad["age"] = 500
+    caller = FakeCaller([json.dumps({"age": 30})])
+    policy = RetryPolicy(
+        models=["fast", "strong"],
+        max_llm_repairs_per_model=0,
+        max_total_llm_calls=5,
+    )
+
+    out = guard(User, json.dumps(bad), caller, policy)
+    assert out.ok is False
+    assert out.llm_calls == 0
+    assert out.escalations == 0
+    assert caller.calls == []

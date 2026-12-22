@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from pydantic_patch.detect import detect
+from pydantic_patch.detect import detect, parse_json
 from pydantic_patch.fix_det import apply_deterministic_fixes
 from pydantic_patch.fix_llm import apply_patch, build_repair_messages, format_loc
 from pydantic_patch.llm import ModelCaller
@@ -16,7 +16,7 @@ from pydantic_patch.policy import RetryPolicy, next_model_index
 class AttemptRecord:
     step: int
     model: str
-    stage: str               # "initial" | "det_fix" | "llm_repair"
+    stage: str  
     ok: bool
     kind: FailureKind | None = None
     error_locs: list[str] = field(default_factory=list)
@@ -69,8 +69,6 @@ def guard(
             patched_dict, fixed_locs = apply_deterministic_fixes(schema, res.raw_dict, res.errors)
             if fixed_locs:
                 det_fixes += len(fixed_locs)
-                
-
                 current_text = json.dumps(patched_dict, default=str)
                 res = detect(schema, current_text)
                 step += 1
@@ -87,7 +85,11 @@ def guard(
                 if res.ok:
                     break
 
-        # 2. Check escalation if current model exhausted its repair allowance.
+        # 2. Stop early if LLM repairs are disabled or total call cap is reached.
+        if policy.max_llm_repairs_per_model <= 0 or llm_calls >= policy.max_total_llm_calls:
+            break
+
+        # 3. Escalate only when current model repairs are exhausted and another tier exists.
         if repairs_on_model >= policy.max_llm_repairs_per_model:
             next_idx = next_model_index(model_idx, policy)
             if next_idx is None:
@@ -95,10 +97,6 @@ def guard(
             model_idx = next_idx
             escalations += 1
             repairs_on_model = 0
-
-        # 3. Enforce hard total LLM call cap.
-        if llm_calls >= policy.max_total_llm_calls:
-            break
 
         model_name = policy.models[model_idx]
         allowed_locs: list[Loc] = [e.loc for e in res.errors]
@@ -109,15 +107,9 @@ def guard(
         llm_calls += 1
         repairs_on_model += 1
 
-
-        # Reuse tolerant JSON parsing from detect() via a tiny helper if needed:
-        from pydantic_patch.detect import parse_json
-
         patch_obj, _ = parse_json(patch_text)
         if patch_obj is not None and res.raw_dict is not None:
             merged = apply_patch(res.raw_dict, patch_obj, allowed_locs)
-            
-
             current_text = json.dumps(merged, default=str)
         else:
             current_text = patch_text
@@ -134,7 +126,7 @@ def guard(
                 error_locs=[format_loc(e.loc) for e in res.errors],
             )
         )
-       
+
     return GuardResult(
         ok=res.ok,
         data=res.data if res.ok else None,
