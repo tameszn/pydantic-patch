@@ -9,7 +9,7 @@ try:
     from dotenv import load_dotenv
 except ImportError:  # pragma: no cover
     load_dotenv = None
-    
+
 PROVIDERS = {
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
@@ -24,6 +24,7 @@ class ProviderCaller:
 
     def __init__(self, timeout: float = 30.0) -> None:
         self.timeout = timeout
+        self.tokens=0
 
     def complete(self, model: str, messages: list[dict[str, str]]) -> str:
         provider, _, model_id = model.partition(":")
@@ -52,6 +53,7 @@ class ProviderCaller:
         except urllib.error.HTTPError as err:
             detail = err.read().decode(errors="replace")[:300]
             raise RuntimeError(f"{provider} returned {err.code}: {detail}") from err
-
+        
+        self.tokens += reply.get("usage", {}).get("total_tokens", 0)
         text = reply["choices"][0]["message"].get("content") or ""
         return _THOUGHT_RE.sub("", text).strip()
