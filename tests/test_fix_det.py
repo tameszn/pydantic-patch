@@ -43,3 +43,12 @@ def test_ambiguous_slash_and_dash_dates_are_skipped():
         patched, fixed = apply_deterministic_fixes(Record, res.raw_dict, res.errors)
         assert fixed == []
         assert patched["start_date"] == raw_date    
+
+def test_does_not_guess_unclear_date():
+    bad = valid_record()
+    bad["start_date"] = "03/04/2026"
+    res = detect(Record, json.dumps(bad))
+    patched, fixed = apply_deterministic_fixes(Record, res.raw_dict, res.errors)
+
+    assert fixed == []
+    assert patched["start_date"] == "03/04/2026"        

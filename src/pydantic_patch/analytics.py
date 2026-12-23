@@ -24,24 +24,13 @@ class FieldDrift:
     suggested_hint: str
 
 
+def _normalize_loc(loc: str) -> str:
+    """items.0.qty and items.1.qty are the same field: items.*.qty"""
+    return ".".join("*" if part.isdigit() else part for part in loc.split("."))
+
+
 def record_run(events: list[RunEvent], schema_name: str, result: GuardResult) -> RunEvent:
-    seen_locs: set[str] = set()
-    locs: list[str] = []
-    codes: list[str] = []
-
-    for attempt in result.history:
-        for loc in attempt.error_locs:
-            if loc and loc not in seen_locs:
-                seen_locs.add(loc)
-                locs.append(loc)
-
-    if result.last_detect is not None:
-        for err in result.last_detect.errors:
-            loc = ".".join(str(p) for p in err.loc) if err.loc else "<root>"
-            if loc not in seen_locs:
-                seen_locs.add(loc)
-                locs.append(loc)
-            codes.append(err.code)
+    first_try = result.history[0]  # what the model got wrong before any fixing
 
     event = RunEvent(
         schema_name=schema_name,
@@ -50,14 +39,16 @@ def record_run(events: list[RunEvent], schema_name: str, result: GuardResult) ->
         llm_calls=result.llm_calls,
         det_fixes=result.det_fixes,
         escalations=result.escalations,
-        error_locs=locs,
-        error_codes=codes,
+        error_locs=[_normalize_loc(loc) for loc in first_try.error_locs],
+        error_codes=list(first_try.error_codes),
     )
     events.append(event)
     return event
 
 
 def _hint_for_code(loc: str, code: str | None) -> str:
+    if code == "truncated":
+        return "Raise max_tokens or ask for a shorter output."
     if code in {"date_parsing", "datetime_parsing", "date_from_datetime_parsing"}:
         return f"Add ISO-8601 (YYYY-MM-DD) format and examples to Field(description=...) for {loc}."
     if code == "literal_error":

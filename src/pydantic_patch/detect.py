@@ -24,13 +24,62 @@ def parse_json(raw_text: str) -> tuple[Any | None, str | None]:
         return None, first_err.msg
 
 
+def _is_cut_off(text: str) -> bool:
+    """True if the JSON stops before all its brackets are closed."""
+    starts = [i for i in (text.find("{"), text.find("[")) if i != -1]
+    if not starts:
+        return False
+
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in text[min(starts):]:
+        if in_string:  # brackets inside text don't count
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+            if depth == 0:
+                return False  # closed properly
+    return True
+
+
 def detect(schema: type[BaseModel], raw_text: str) -> DetectResult:
+    if _is_cut_off(raw_text):
+        return DetectResult(
+            ok=False,
+            kind="syntax",
+            errors=[
+                FieldError(
+                    loc=(),
+                    code="truncated",
+                    message="JSON is cut off",
+                    bad_value=raw_text[-120:],
+                )
+            ],
+        )
+
     parsed, syntax_err = parse_json(raw_text)
     if syntax_err is not None:
         return DetectResult(
             ok=False,
             kind="syntax",
-            errors=[FieldError(loc=(), code="json_decode", message=syntax_err, bad_value=raw_text[:120])],
+            errors=[
+                FieldError(
+                    loc=(),
+                    code="json_decode",
+                    message=syntax_err,
+                    bad_value=raw_text[:120],
+                )
+            ],
         )
 
     try:

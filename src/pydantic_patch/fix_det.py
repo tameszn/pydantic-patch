@@ -8,7 +8,19 @@ from pydantic import BaseModel
 from pydantic_patch.models import FieldError, Loc
 
 _DATE_FORMATS = ("%Y/%m/%d", "%d-%m-%Y", "%Y.%m.%d", "%d/%m/%Y")
-_SLASH_OR_DASH_DATE_RE = re.compile(r"^\s*(\d{1,2})([/-])(\d{1,2})\2(\d{4})\s*$")
+_DATE_ERROR_CODES = {"date_parsing", "date_from_datetime_parsing"}
+_DAY_MONTH_RE = re.compile(r"^(\d{1,2})[/-](\d{1,2})[/-]\d{4}$")
+
+
+def is_ambiguous_date(err: FieldError) -> bool:
+    """True if day and month could be swapped, like 03/04/2026."""
+    if err.code not in _DATE_ERROR_CODES or not isinstance(err.bad_value, str):
+        return False
+    match = _DAY_MONTH_RE.match(err.bad_value.strip())
+    if not match:
+        return False
+    first, second = int(match[1]), int(match[2])
+    return 1 <= first <= 12 and 1 <= second <= 12 and first != second
 
 
 def _get_field_annotation(schema: type[BaseModel], loc: Loc) -> Any | None:
@@ -51,9 +63,6 @@ def _set_at_loc(data: Any, loc: Loc, value: Any) -> bool:
     return False
 
 
-
-
-
 def _try_fix_literal(annotation: Any, bad_value: Any) -> tuple[bool, Any]:
     if get_origin(annotation) is not Literal or not isinstance(bad_value, str):
         return False, bad_value
@@ -63,21 +72,11 @@ def _try_fix_literal(annotation: Any, bad_value: Any) -> tuple[bool, Any]:
             return True, allowed
     return False, bad_value
 
-def _is_ambiguous_slash_or_dash_date(value: str) -> bool:
-    match = _SLASH_OR_DASH_DATE_RE.match(value)
-    if not match:
-        return False
-    first = int(match.group(1))
-    second = int(match.group(3))
-    return first <= 12 and second <= 12 and first != second
-
 
 def _try_fix_date(bad_value: Any) -> tuple[bool, Any]:
     if not isinstance(bad_value, str):
         return False, bad_value
     cleaned = bad_value.strip()
-    if _is_ambiguous_slash_or_dash_date(cleaned):
-        return False, bad_value
     for fmt in _DATE_FORMATS:
         try:
             return True, datetime.strptime(cleaned, fmt).date().isoformat()
@@ -111,7 +110,7 @@ def apply_deterministic_fixes(
         if err.code == "literal_error":
             annotation = _get_field_annotation(schema, err.loc)
             fixed, new_val = _try_fix_literal(annotation, err.bad_value)
-        elif err.code in {"date_parsing", "date_from_datetime_parsing"}:
+        elif err.code in _DATE_ERROR_CODES and not is_ambiguous_date(err):
             fixed, new_val = _try_fix_date(err.bad_value)
 
         if fixed and _set_at_loc(patched, err.loc, new_val):

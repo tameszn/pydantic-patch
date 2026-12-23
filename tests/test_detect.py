@@ -56,3 +56,8 @@ def test_model_validator_reports_empty_loc():
     assert res.ok is False
     assert res.kind == "schema"
     assert () in {e.loc for e in res.errors}
+
+def test_cut_off_json_is_rejected():
+    res = detect(User, '{"name":"Sam","role":"editor","age":1')
+    assert res.ok is False
+    assert res.errors[0].code == "truncated"    

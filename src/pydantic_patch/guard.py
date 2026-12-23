@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from pydantic_patch.detect import detect, parse_json
-from pydantic_patch.fix_det import apply_deterministic_fixes
+from pydantic_patch.fix_det import apply_deterministic_fixes, is_ambiguous_date
 from pydantic_patch.fix_llm import apply_patch, build_repair_messages, format_loc
 from pydantic_patch.llm import ModelCaller
 from pydantic_patch.models import DetectResult, FailureKind, Loc
@@ -16,10 +16,11 @@ from pydantic_patch.policy import RetryPolicy, next_model_index
 class AttemptRecord:
     step: int
     model: str
-    stage: str  
+    stage: str  # "initial" | "det_fix" | "llm_repair"
     ok: bool
     kind: FailureKind | None = None
     error_locs: list[str] = field(default_factory=list)
+    error_codes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -34,6 +35,18 @@ class GuardResult:
     history: list[AttemptRecord] = field(default_factory=list)
 
 
+def _record(step: int, model: str, stage: str, res: DetectResult) -> AttemptRecord:
+    return AttemptRecord(
+        step=step,
+        model=model,
+        stage=stage,
+        ok=res.ok,
+        kind=res.kind,
+        error_locs=[format_loc(e.loc) for e in res.errors],
+        error_codes=[e.code for e in res.errors],
+    )
+
+
 def guard(
     schema: type[BaseModel],
     raw_text: str,
@@ -46,50 +59,36 @@ def guard(
     det_fixes = 0
     escalations = 0
     repairs_on_model = 0
-    step = 0
-    history: list[AttemptRecord] = []
 
     current_text = raw_text
     res = detect(schema, current_text)
-    step += 1
-    history.append(
-        AttemptRecord(
-            step=step,
-            model=policy.models[model_idx],
-            stage="initial",
-            ok=res.ok,
-            kind=res.kind,
-            error_locs=[format_loc(e.loc) for e in res.errors],
-        )
-    )
+    history = [_record(1, policy.models[model_idx], "initial", res)]
 
     while not res.ok:
-        # 1. Free deterministic pass on schema errors before spending LLM budget.
+        # 1. Free fixes first, before spending money on the LLM.
         if policy.run_deterministic_first and res.kind == "schema" and res.raw_dict is not None:
             patched_dict, fixed_locs = apply_deterministic_fixes(schema, res.raw_dict, res.errors)
             if fixed_locs:
                 det_fixes += len(fixed_locs)
                 current_text = json.dumps(patched_dict, default=str)
                 res = detect(schema, current_text)
-                step += 1
                 history.append(
-                    AttemptRecord(
-                        step=step,
-                        model=policy.models[model_idx],
-                        stage="det_fix",
-                        ok=res.ok,
-                        kind=res.kind,
-                        error_locs=[format_loc(e.loc) for e in res.errors],
-                    )
+                    _record(len(history) + 1, policy.models[model_idx], "det_fix", res)
                 )
                 if res.ok:
                     break
 
-        # 2. Stop early if LLM repairs are disabled or total call cap is reached.
+        # 2. Cut-off output: don't guess the missing data.
+        if any(e.code == "truncated" for e in res.errors):
+            break
+        if any(is_ambiguous_date(e) for e in res.errors):
+            break  # day or month? don't guess
+
+        # 3. Stop if LLM repairs are turned off or the total limit is reached.
         if policy.max_llm_repairs_per_model <= 0 or llm_calls >= policy.max_total_llm_calls:
             break
 
-        # 3. Escalate only when current model repairs are exhausted and another tier exists.
+        # 4. Move to a stronger model when this one has used its tries.
         if repairs_on_model >= policy.max_llm_repairs_per_model:
             next_idx = next_model_index(model_idx, policy)
             if next_idx is None:
@@ -115,17 +114,7 @@ def guard(
             current_text = patch_text
 
         res = detect(schema, current_text)
-        step += 1
-        history.append(
-            AttemptRecord(
-                step=step,
-                model=model_name,
-                stage="llm_repair",
-                ok=res.ok,
-                kind=res.kind,
-                error_locs=[format_loc(e.loc) for e in res.errors],
-            )
-        )
+        history.append(_record(len(history) + 1, model_name, "llm_repair", res))
 
     return GuardResult(
         ok=res.ok,
