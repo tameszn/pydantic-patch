@@ -60,3 +60,4 @@ for drift in summarize_drift(events, "Invoice"):
         f"- {drift.loc}: rate={drift.failure_rate:.0%} "
         f"top_code={drift.top_code} -> {drift.suggested_hint}"
     )
+    
