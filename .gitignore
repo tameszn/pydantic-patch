@@ -1,0 +1,24 @@
+# Byte-compiled / virtual environments / build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.uv/
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Testing / tooling / OS
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.DS_Store
+Thumbs.db
+benchmark.txt
