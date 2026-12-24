@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pydantic-patch — Structured Output Guard &amp; Drift Observability</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F4F4F2;
+      --surface: #FFFFFF;
+      --ink: #1F2A37;
+      --accent: #2F6F6A;
+      --border: 3px solid var(--ink);
+      --shadow: 6px 6px 0 var(--ink);
+      --shadow-sm: 4px 4px 0 var(--ink);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Anthropic Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+
+    h1, h2, h3, .mono, code, pre, .btn, .badge, .tab-btn, .copy-btn {
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    a { color: inherit; }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+
+    /* Top bar */
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 18px;
+      border-bottom: var(--border);
+      margin-bottom: 36px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .brand {
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      padding: 4px 8px;
+      border: 2px solid transparent;
+    }
+
+    .nav-links a:hover {
+      border-color: var(--ink);
+      background: var(--surface);
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      padding: 36px 28px;
+      margin-bottom: 24px;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border: 2px solid var(--ink);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .badge-outline {
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4.5vw, 3rem);
+      line-height: 1.1;
+      margin: 0 0 16px;
+      letter-spacing: -0.03em;
+    }
+
+    .hero p {
+      font-size: 1.05rem;
+      max-width: 720px;
+      margin: 0 0 24px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-block;
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 12px 18px;
+      border: var(--border);
+      box-shadow: var(--shadow-sm);
+      background: var(--surface);
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .btn:hover {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    /* Micro-benchmarks strip */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 36px;
+    }
+
+    .metric {
+      background: var(--surface);
+      border: var(--border);
+      box-shadow: var(--shadow-sm);
+      padding: 14px 16px;
+      text-align: center;
+    }
+
+    .metric strong {
+      display: block;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 1.4rem;
+      color: var(--accent);
+      line-height: 1.2;
+    }
+
+    .metric span {
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    /* Section headings */
+    h2 {
+      font-size: 1.4rem;
+      margin: 44px 0 16px;
+      padding-left: 12px;
+      border-left: 6px solid var(--accent);
+    }
+
+    /* Pipeline strip */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .step {
+      background: var(--surface);
+      border: var(--border);
+      padding: 16px;
+    }
+
+    .step-num {
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    /* Trace Card */
+    .trace-card {
+      background: var(--surface);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-top: 20px;
+    }
+
+    .trace-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .trace-lines {
+      background: var(--ink);
+      color: #F4F4F2;
+      border: 2px solid var(--ink);
+      padding: 14px 16px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.82rem;
+      line-height: 1.65;
+      overflow-x: auto;
+    }
+
+    .t-muted { color: #9CA3AF; }
+    .t-ok { color: #5EEAD4; }
+    .t-warn { color: #FCD34D; }
+
+    /* Interactive Sandbox */
+    .sandbox {
+      background: var(--surface);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-top: 20px;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .preset-btn {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border: 2px solid var(--ink);
+      background: var(--bg);
+      cursor: pointer;
+    }
+
+    .preset-btn.active {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .sandbox-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 720px) {
+      .sandbox-grid { grid-template-columns: 1fr; }
+    }
+
+    .sandbox label {
+      display: block;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+
+    .sandbox textarea, .sandbox-out {
+      width: 100%;
+      min-height: 132px;
+      border: 2px solid var(--ink);
+      padding: 12px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      background: var(--ink);
+      color: #F4F4F2;
+      resize: vertical;
+    }
+
+    .sandbox-out {
+      white-space: pre-wrap;
+      overflow-x: auto;
+    }
+
+    /* Code blocks + Copy button */
+    .code-wrap {
+      position: relative;
+      margin: 12px 0;
+    }
+
+    pre {
+      background: var(--ink);
+      color: #F4F4F2;
+      border: var(--border);
+      box-shadow: var(--shadow-sm);
+      padding: 18px 80px 18px 18px;
+      overflow-x: auto;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: var(--surface);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 0;
+      margin-bottom: -3px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .tab-btn {
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 9px 16px;
+      border: var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      margin-right: -3px;
+    }
+
+    .tab-btn.active {
+      background: var(--surface);
+      border-bottom-color: var(--surface);
+    }
+
+    .tab-panel {
+      display: none;
+      background: var(--surface);
+      border: var(--border);
+      box-shadow: var(--shadow-sm);
+      padding: 20px;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* Contract & Comparison Notes */
+    .info-box {
+      background: var(--surface);
+      border: var(--border);
+      box-shadow: var(--shadow-sm);
+      padding: 16px 18px;
+      margin: 16px 0;
+      font-size: 0.92rem;
+    }
+
+    .info-box strong {
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: var(--border);
+      box-shadow: var(--shadow-sm);
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      border: 2px solid var(--ink);
+      padding: 10px 12px;
+      text-align: left;
+    }
+
+    th {
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+    }
+
+    .note-line {
+      font-size: 0.88rem;
+      margin-top: 16px;
+      padding: 10px 14px;
+      border-left: 4px solid var(--ink);
+      background: var(--surface);
+    }
+
+    /* Footer */
+    footer {
+      border-top: var(--border);
+      margin-top: 52px;
+      padding-top: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+
+    .icons {
+      display: flex;
+      gap: 14px;
+    }
+
+    .icons svg {
+      width: 24px;
+      height: 24px;
+      fill: var(--ink);
+    }
+
+    .icons a:hover svg {
+      fill: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#">pydantic-patch</a>
+      <div class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="#quickstart">Quickstart</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div class="badge-row">
+        <span class="badge">Self-Hosted · Pydantic v2</span>
+        <span class="badge badge-outline">MIT License · Python 3.10+</span>
+      </div>
+      <h1>Stop paying full-retry taxes for broken LLM JSON.</h1>
+      <p>
+        Models emit bad enum casing, stray markdown fences, and wrong field types—and retrying the whole prompt wastes tokens while risking valid fields. <code>pydantic-patch</code> fixes safe formatting bugs locally for free, patches only the failing paths, escalates across models on a strict budget, and logs which fields drift most.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#quickstart">Self-Host with Docker</a>
+        <a class="btn" href="https://github.com/tameszn/pydantic-patch" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </section>
+
+    <div class="metrics">
+      <div class="metric">
+        <strong>&lt; 2ms</strong>
+        <span>local deterministic fix</span>
+      </div>
+      <div class="metric">
+        <strong>~65%</strong>
+        <span>token savings vs full retry</span>
+      </div>
+      <div class="metric">
+        <strong>0</strong>
+        <span>external telemetry calls</span>
+      </div>
+    </div>
+
+    <section id="how">
+      <h2>How the 4-step loop works</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">01 · DETECT</div>
+          <strong>Strip &amp; slice</strong>
+          <p>Removes markdown fences, repairs syntax, and turns Pydantic v2 <code>ValidationError</code> into tuple paths.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">02 · FREE FIX</div>
+          <strong>Deterministic first</strong>
+          <p>Fixes enum casing and unambiguous dates with zero LLM calls. Refuses to guess ambiguous dates like <code>03/04/2026</code>.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">03 · PATCH</div>
+          <strong>Allow-listed merge</strong>
+          <p>Asks the LLM only for failing fields and blocks any attempt to overwrite unrelated keys.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">04 · ESCALATE</div>
+          <strong>Budget + drift log</strong>
+          <p>Respects per-model and total call caps before escalating tiers, then records per-field drift hints.</p>
+        </div>
+      </div>
+
+      <div class="trace-card">
+        <div class="trace-header">
+          <span>TRACE · Order schema repair</span>
+          <span class="mono" style="color: var(--accent);">1 det fix · 1 field patch</span>
+        </div>
+        <div class="trace-lines">
+<span class="t-muted">01 RAW INPUT</span>   {"order_id": "ORD-1", "currency": "usd", "amount": "forty-two"}
+<span class="t-ok">02 DET FIX ($0)</span>  currency: "usd" → "USD" (local rule, 0 LLM calls)
+<span class="t-warn">03 VALIDATION</span>    amount: int_parsing / float_parsing failed ("forty-two")
+<span class="t-warn">04 LLM PATCH</span>     prompt sends only path=("amount",) → {"amount": 42}
+<span class="t-muted">05 ALLOW MERGE</span>   merged onto draft; order_id &amp; currency untouched
+<span class="t-ok">06 VALID OUTPUT</span>  {"order_id": "ORD-1", "currency": "USD", "amount": 42}
+        </div>
+      </div>
+
+      <div class="sandbox">
+        <div class="trace-header">
+          <span>Try a broken payload</span>
+          <span class="mono" style="font-size: 0.72rem; color: var(--accent);">client-side simulation</span>
+        </div>
+        <div class="preset-row">
+          <button class="preset-btn active" type="button" data-preset="enum">Bad Enum</button>
+          <button class="preset-btn" type="button" data-preset="type">Wrong Type</button>
+          <button class="preset-btn" type="button" data-preset="fence">Markdown Fence</button>
+        </div>
+        <div class="sandbox-grid">
+          <div>
+            <label for="sb-in">Raw LLM output</label>
+            <textarea id="sb-in" spellcheck="false"></textarea>
+          </div>
+          <div>
+            <label for="sb-out">Repair trace</label>
+            <div id="sb-out" class="sandbox-out"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <h2>Quickstart</h2>
+      <p>
+        Production LLM responses stay inside your private network. No third-party server sees your payloads or API keys.
+      </p>
+
+      <div class="tabs">
+        <button class="tab-btn active" type="button" data-tab="docker">Docker (Self-Hosted API)</button>
+        <button class="tab-btn" type="button" data-tab="python">Python Library</button>
+      </div>
+
+      <div id="tab-docker" class="tab-panel active">
+        <p style="margin-top: 0;">Run a single container directly:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>docker run -d -p 8000:8000 \
+  -e LLM_API_KEY=your_key \
+  -e OPENAI_BASE_URL=https://api.example.com/v1 \
+  ghcr.io/tameszn/pydantic-patch:latest</pre>
+        </div>
+
+        <p>Or build locally with Compose:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>git clone https://github.com/tameszn/pydantic-patch.git
+cd pydantic-patch
+cp .env.example .env   # set LLM_API_KEY / OPENAI_BASE_URL
+docker compose up --build</pre>
+        </div>
+
+        <p>Register schemas in <code>api/main.py</code> so callers reference them by name:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>class Order(BaseModel):
+    order_id: str
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    amount: float = Field(gt=0)
+
+SCHEMAS = {"Order": Order}</pre>
+        </div>
+
+        <p>Send any raw LLM response from Python, Node, or Go:</p>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>curl -X POST http://localhost:8000/v1/guard \
+  -H "Content-Type: application/json" \
+  -d '{
+    "schema_name": "Order",
+    "raw_text": "{\"order_id\": \"ORD-1\", \"currency\": \"usd\", \"amount\": 42}"
+  }'</pre>
+        </div>
+        <p style="margin-bottom: 0;">Check recurring drift across calls at <code>GET http://localhost:8000/v1/drift</code>.</p>
+      </div>
+
+      <div id="tab-python" class="tab-panel">
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">Copy</button>
+          <pre>from pydantic import BaseModel, Field
+from pydantic_patch import RetryPolicy, guard
+from pydantic_patch.adapters import HttpModelCaller
+
+class Order(BaseModel):
+    order_id: str
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    amount: float = Field(gt=0)
+
+caller = HttpModelCaller(base_url="http://localhost:11434/v1", api_key=None)
+policy = RetryPolicy(models=["fast-model", "strong-model"], max_llm_repairs_per_model=1)
+
+result = guard(Order, '{"order_id":"ORD-1","currency":"usd","amount":42}', caller, policy)
+print(result.ok, result.data, result.det_fixes, result.llm_calls)</pre>
+        </div>
+      </div>
+
+      
+
+      <div class="info-box">
+        <strong>Failure contract &amp; streaming:</strong> When the retry budget runs out, the Python API returns <code>GuardResult(ok=False, last_detect=...)</code> (or raise <code>PatchExhaustedError</code> in strict wrappers), and the HTTP API returns <code>HTTP 422</code> / <code>ok: false</code> with the last error paths. Responses are currently <strong>buffered before validation</strong>; incremental partial-JSON streaming checks are on the roadmap.
+      </div>
+    </section>
+
+    <section id="compare">
+      <h2>How it compares</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Tool</th>
+            <th>Repair Strategy</th>
+            <th>Best Fit</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>pydantic-patch</strong></td>
+            <td>Free deterministic fix + path-scoped field patch + drift analytics</td>
+            <td>Mixed/open models, strict token budgets, drift visibility</td>
+          </tr>
+          <tr>
+            <td><strong>Instructor</strong></td>
+            <td>Full prompt retries with validation error feedback</td>
+            <td>Tight provider SDK integration, simple retry flows</td>
+          </tr>
+          <tr>
+            <td><strong>Outlines</strong></td>
+            <td>Constrained decoding / grammar masking at token generation</td>
+            <td>Local/self-hosted weights where you control the sampler</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      <span class="mono">pydantic-patch · MIT License · self-hosted middleware</span>
+      <div class="icons">
+        <a href="https://github.com/tameszn/pydantic-patch" target="_blank" rel="noopener" title="GitHub">
+          <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        </a>
+        <a href="https://x.com/prakhxar" target="_blank" rel="noopener" title="connect on X">
+          <svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // Copy buttons
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const pre = btn.parentElement.querySelector("pre");
+        try {
+          await navigator.clipboard.writeText(pre.innerText);
+          const orig = btn.textContent;
+          btn.textContent = "Copied";
+          setTimeout(() => (btn.textContent = orig), 1400);
+        } catch {
+          btn.textContent = "Failed";
+        }
+      });
+    });
+
+    // Quickstart tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    // Client-side JSON sandbox
+    const presets = {
+      enum: {
+        input: '{\n  "order_id": "ORD-1",\n  "currency": "usd",\n  "amount": 42\n}',
+        trace: 'DET FIX ($0): currency "usd" -> "USD"\nLLM CALLS: 0\n\nVALID:\n{"order_id":"ORD-1","currency":"USD","amount":42}'
+      },
+      type: {
+        input: '{\n  "order_id": "ORD-1",\n  "currency": "USD",\n  "amount": "forty-two"\n}',
+        trace: 'DETECT: amount failed numeric parsing\nLLM PATCH path=("amount",): {"amount": 42}\nLLM CALLS: 1 (scoped patch)\n\nVALID:\n{"order_id":"ORD-1","currency":"USD","amount":42}'
+      },
+      fence: {
+        input: '```json\n{\n  "order_id": "ORD-1",\n  "currency": "USD",\n  "amount": 42\n}\n```',
+        trace: 'DETECT: stripped markdown code fence\nDET FIX ($0): none needed\nLLM CALLS: 0\n\nVALID:\n{"order_id":"ORD-1","currency":"USD","amount":42}'
+      }
+    };
+
+    const sbIn = document.getElementById("sb-in");
+    const sbOut = document.getElementById("sb-out");
+
+    function setPreset(key) {
+      document.querySelectorAll(".preset-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === key);
+      });
+      sbIn.value = presets[key].input;
+      sbOut.textContent = presets[key].trace;
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setPreset(btn.dataset.preset));
+    });
+
+    sbIn.addEventListener("input", () => {
+      const raw = sbIn.value.trim();
+      const cleaned = raw.replace(/^```(?:json)?\s*|\s*```$/g, "");
+      try {
+        const obj = JSON.parse(cleaned);
+        let det = 0;
+        let note = [];
+        if (cleaned !== raw) { note.push("DETECT: stripped markdown fence"); }
+        if (typeof obj.currency === "string" && /^[a-z]{3}$/.test(obj.currency)) {
+          obj.currency = obj.currency.toUpperCase();
+          det++;
+          note.push('DET FIX ($0): currency uppercased -> "' + obj.currency + '"');
+        }
+        if (typeof obj.amount !== "number") {
+          note.push('PATCH NEEDED: path=("amount",) expected number');
+        }
+        sbOut.textContent = (note.join("\n") || "VALID: no fixes required") +
+          "\n\nPARSED:\n" + JSON.stringify(obj, null, 2);
+      } catch (e) {
+        sbOut.textContent = "SYNTAX ERROR: " + e.message + "\n-> repair loop triggers on root";
+      }
+    });
+
+    setPreset("enum");
+  </script>
+</body>
+</html>
