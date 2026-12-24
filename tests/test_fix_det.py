@@ -1,7 +1,8 @@
+import json
+
 from pydantic_patch.detect import detect
 from pydantic_patch.fix_det import apply_deterministic_fixes
 from tests.schemas import Record, User, valid_record, valid_user
-import json
 
 
 def test_fixes_literal_casing():

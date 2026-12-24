@@ -1,5 +1,5 @@
-from pydantic_patch.detect import detect, parse_json
 import json
+
 from pydantic_patch.guard import guard
 from pydantic_patch.policy import RetryPolicy
 from tests.schemas import User, valid_user

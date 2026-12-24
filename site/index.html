@@ -488,8 +488,8 @@
         <span>local deterministic fix</span>
       </div>
       <div class="metric">
-        <strong>~65%</strong>
-        <span>token savings vs full retry</span>
+        <strong>100%</strong>
+        <span>of changed fields listed in a receipt</span>
       </div>
       <div class="metric">
         <strong>0</strong>
@@ -563,7 +563,7 @@
     <section id="quickstart">
       <h2>Quickstart</h2>
       <p>
-        Production LLM responses stay inside your private network. No third-party server sees your payloads or API keys.
+        You run it yourself. Free fixes stay on your machine; model repairs send the failing data to the provider you choose.
       </p>
 
       <div class="tabs">
@@ -575,9 +575,8 @@
         <p style="margin-top: 0;">Run a single container directly:</p>
         <div class="code-wrap">
           <button class="copy-btn" type="button">Copy</button>
-          <pre>docker run -d -p 8000:8000 \
-  -e LLM_API_KEY=your_key \
-  -e OPENAI_BASE_URL=https://api.example.com/v1 \
+          <pre>docker run -d -p 127.0.0.1:8000:8000 \
+  -e GROQ_API_KEY=your_key \
   ghcr.io/tameszn/pydantic-patch:latest</pre>
         </div>
 
@@ -586,7 +585,7 @@
           <button class="copy-btn" type="button">Copy</button>
           <pre>git clone https://github.com/tameszn/pydantic-patch.git
 cd pydantic-patch
-cp .env.example .env   # set LLM_API_KEY / OPENAI_BASE_URL
+cp .env.example .env   # set GROQ_API_KEY or GEMINI_API_KEY
 docker compose up --build</pre>
         </div>
 
@@ -595,7 +594,7 @@ docker compose up --build</pre>
           <button class="copy-btn" type="button">Copy</button>
           <pre>class Order(BaseModel):
     order_id: str
-    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    currency: Literal["USD", "EUR", "GBP", "INR"]
     amount: float = Field(gt=0)
 
 SCHEMAS = {"Order": Order}</pre>
@@ -617,13 +616,15 @@ SCHEMAS = {"Order": Order}</pre>
       <div id="tab-python" class="tab-panel">
         <div class="code-wrap">
           <button class="copy-btn" type="button">Copy</button>
-          <pre>from pydantic import BaseModel, Field
+          <pre>from typing import Literal
+
+from pydantic import BaseModel, Field
 from pydantic_patch import RetryPolicy, guard
 from pydantic_patch.adapters import HttpModelCaller
 
 class Order(BaseModel):
     order_id: str
-    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    currency: Literal["USD", "EUR", "GBP", "INR"]
     amount: float = Field(gt=0)
 
 caller = HttpModelCaller(base_url="http://localhost:11434/v1", api_key=None)
@@ -637,7 +638,7 @@ print(result.ok, result.data, result.det_fixes, result.llm_calls)</pre>
       
 
       <div class="info-box">
-        <strong>Failure contract &amp; streaming:</strong> When the retry budget runs out, the Python API returns <code>GuardResult(ok=False, last_detect=...)</code> (or raise <code>PatchExhaustedError</code> in strict wrappers), and the HTTP API returns <code>HTTP 422</code> / <code>ok: false</code> with the last error paths. Responses are currently <strong>buffered before validation</strong>; incremental partial-JSON streaming checks are on the roadmap.
+        <strong>Failure contract:</strong> When repair is unsafe or the budget runs out, you get <code>ok: false</code> with a <code>stop_reason</code>. Missing values are not invented unless you allow it. A failed provider call returns <code>HTTP 502</code>. Fixes for wrong values come from a model, so check the receipt.
       </div>
     </section>
 

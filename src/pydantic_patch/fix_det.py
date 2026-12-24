@@ -1,7 +1,8 @@
 import copy
 import re
 from datetime import datetime
-from typing import Any, Literal, get_args, get_origin
+from types import UnionType
+from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -23,10 +24,20 @@ def is_ambiguous_date(err: FieldError) -> bool:
     return 1 <= first <= 12 and 1 <= second <= 12 and first != second
 
 
+def _unwrap_optional(annotation: Any) -> Any:
+    """Turn Optional[X] (or X | None) into X."""
+    if get_origin(annotation) in (Union, UnionType):
+        args = [a for a in get_args(annotation) if a is not type(None)]
+        if len(args) == 1:
+            return args[0]
+    return annotation
+
+
 def _get_field_annotation(schema: type[BaseModel], loc: Loc) -> Any | None:
     """Walk Pydantic model fields along `loc` to find the expected type."""
     current: Any = schema
     for part in loc:
+        current = _unwrap_optional(current)
         if isinstance(part, int):
             args = get_args(current)
             current = args[0] if args else None
@@ -37,7 +48,7 @@ def _get_field_annotation(schema: type[BaseModel], loc: Loc) -> Any | None:
             return None
         if current is None:
             return None
-    return current
+    return _unwrap_optional(current)
 
 
 def _set_at_loc(data: Any, loc: Loc, value: Any) -> bool:
@@ -46,9 +57,7 @@ def _set_at_loc(data: Any, loc: Loc, value: Any) -> bool:
         return False
     target = data
     for part in loc[:-1]:
-        if isinstance(target, dict) and part in target:
-            target = target[part]
-        elif isinstance(target, list) and isinstance(part, int) and 0 <= part < len(target):
+        if isinstance(target, dict) and part in target or isinstance(target, list) and isinstance(part, int) and 0 <= part < len(target):
             target = target[part]
         else:
             return False

@@ -3,13 +3,13 @@ import json
 import time
 from typing import Literal
 
-
 from pydantic import BaseModel, Field
 
 from pydantic_patch import guard
 from pydantic_patch.detect import detect
 from pydantic_patch.policy import RetryPolicy
 from pydantic_patch.providers import ProviderCaller
+
 try:
     from dotenv import load_dotenv
 except ImportError:  
@@ -88,7 +88,7 @@ def run(name: str, method) -> None:
         start = time.perf_counter()
         try:
             correct += method(json.dumps(case), caller) == expected
-        except Exception as err:  # keep going if one call fails
+        except Exception as err:  # noqa: BLE001 - keep going if one call fails
             errors += 1
             print(f"  {name} error: {err}")
         seconds += time.perf_counter() - start

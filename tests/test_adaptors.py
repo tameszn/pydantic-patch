@@ -30,6 +30,8 @@ def test_http_model_caller_raises_on_bad_shape():
     caller = HttpModelCaller(base_url="http://example.test/v1", api_key=None)
     fake = _fake_response({"unexpected": True})
 
-    with patch("urllib.request.urlopen", return_value=fake):
-        with pytest.raises(HttpAdapterError, match="Unexpected response shape"):
-            caller.complete("local-model", [])
+    with (
+        patch("urllib.request.urlopen", return_value=fake),
+        pytest.raises(HttpAdapterError, match="Unexpected response shape"),
+    ):
+        caller.complete("local-model", [])

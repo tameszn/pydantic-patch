@@ -15,9 +15,7 @@ def _set_at_loc(data: Any, loc: Loc, value: Any) -> bool:
         return False
     target = data
     for part in loc[:-1]:
-        if isinstance(target, dict) and part in target:
-            target = target[part]
-        elif isinstance(target, list) and isinstance(part, int) and 0 <= part < len(target):
+        if isinstance(target, dict) and part in target or isinstance(target, list) and isinstance(part, int) and 0 <= part < len(target):
             target = target[part]
         else:
             return False

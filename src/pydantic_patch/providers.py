@@ -1,9 +1,10 @@
 import json
-from dotenv import load_dotenv
 import os
 import re
 import urllib.error
 import urllib.request
+
+from dotenv import load_dotenv
 
 try:
     from dotenv import load_dotenv

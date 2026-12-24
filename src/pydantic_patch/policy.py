@@ -7,6 +7,9 @@ class RetryPolicy:
     max_llm_repairs_per_model: int = 2
     max_total_llm_calls: int = 4
     run_deterministic_first: bool = True
+    # Safe by default: never let a model make up data or rewrite everything.
+    allow_fill_missing: bool = False
+    allow_full_rewrite: bool = False
 
     def __post_init__(self) -> None:
         if not self.models:

@@ -1,9 +1,10 @@
-from pydantic import BaseModel, Field
 from dotenv import load_dotenv
+from pydantic import BaseModel, Field
 
 from pydantic_patch import guard
 from pydantic_patch.policy import RetryPolicy
 from pydantic_patch.providers import ProviderCaller
+
 load_dotenv()
 
 class Order(BaseModel):

@@ -19,9 +19,18 @@ def parse_json(raw_text: str) -> tuple[Any | None, str | None]:
             repaired = repair_json(cleaned, return_objects=True)
             if isinstance(repaired, (dict, list)):
                 return repaired, None
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - repair is best effort
             pass
         return None, first_err.msg
+
+
+def is_syntax_repaired(raw_text: str) -> bool:
+    """True if the text only parses after json_repair changes it."""
+    try:
+        json.loads(_FENCE_RE.sub("", raw_text.strip()))
+        return False
+    except json.JSONDecodeError:
+        return True
 
 
 def _is_cut_off(text: str) -> bool:

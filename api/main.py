@@ -4,6 +4,7 @@ No exec() — callers select from registered schemas only.
 
 import importlib.util
 import os
+from dataclasses import asdict
 from datetime import date
 from typing import Any, Literal
 
@@ -88,6 +89,8 @@ class PolicyConfig(BaseModel):
     max_llm_repairs_per_model: int = Field(default=1, ge=0, le=5)
     max_total_llm_calls: int = Field(default=4, ge=0, le=10)
     run_deterministic_first: bool = True
+    allow_fill_missing: bool = False
+    allow_full_rewrite: bool = False
 
 
 class GuardRequest(BaseModel):
@@ -141,16 +144,15 @@ def run_guard(req: GuardRequest) -> dict[str, Any]:
         max_llm_repairs_per_model=req.policy.max_llm_repairs_per_model,
         max_total_llm_calls=req.policy.max_total_llm_calls,
         run_deterministic_first=req.policy.run_deterministic_first,
+        allow_fill_missing=req.policy.allow_fill_missing,
+        allow_full_rewrite=req.policy.allow_full_rewrite,
     )
 
     caller = ProviderCaller()
-    try:
-        result = guard(schema, req.raw_text, caller, policy)
-    except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err)) from err
-    except (RuntimeError, OSError) as err:
-        raise HTTPException(status_code=502, detail=str(err)) from err
+    result = guard(schema, req.raw_text, caller, policy)
     record_run(EVENTS, req.schema_name, result)
+    if result.stop_reason == "provider_error":
+        raise HTTPException(status_code=502, detail=result.error)
 
     return {
         "ok": result.ok,
@@ -160,6 +162,8 @@ def run_guard(req: GuardRequest) -> dict[str, Any]:
         "llm_calls": result.llm_calls,
         "det_fixes": result.det_fixes,
         "escalations": result.escalations,
+        "stop_reason": result.stop_reason,
+        "changes": [asdict(c) for c in result.changes],
         "history": [
             {
                 "step": h.step,
