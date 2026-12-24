@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pydantic-patch console</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070a11;--panel:#0d121c;--line:#3a4456;--ink:#e6edf3;--dim:#93a0b4;--accent:#3fd6b4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg) radial-gradient(#1c2433 1px,transparent 1px) 0 0/18px 18px;color:var(--ink);font:13px/1.55 "JetBrains Mono",ui-monospace,monospace}
+main{max-width:1120px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:1.25rem;margin:0}h2{font-size:.85rem;margin:0 0 10px;color:var(--dim)}
+.cursor{display:inline-block;width:.6em;height:1.1em;background:var(--accent);vertical-align:text-bottom;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.cursor{animation:none}}
+.panel{background:var(--panel);border:2px solid var(--line);box-shadow:4px 4px 0 #000;padding:12px;min-width:0}
+.grid{display:grid;gap:12px;margin-top:14px}
+.k4{grid-template-columns:repeat(4,1fr)}.k2{grid-template-columns:1fr 1fr}
+@media(max-width:760px){.k4{grid-template-columns:1fr 1fr}.k2{grid-template-columns:1fr}}
+.tile b{display:block;font-size:1.6rem}.tile span{color:var(--dim)}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);padding:6px 10px}
+button{cursor:pointer;font-weight:700}button:hover,button:focus-visible{border-color:var(--accent)}
+button.go{background:var(--accent);color:#04110d;border-color:var(--accent)}
+textarea{width:100%;min-height:190px;font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+pre{margin:0;overflow:auto;max-height:380px;font:12px/1.6 inherit}
+.l{display:block;white-space:pre;padding:0 4px}.l.was{background:#3a2a10}.l.now{background:#0f3328}.l.lost{background:#3d151b}
+.badge{border:1px solid var(--line);padding:0 5px;margin-left:8px;font-size:11px;color:var(--dim)}
+.wf{display:grid;grid-template-columns:150px 72px 1fr;gap:8px;align-items:start;margin-bottom:5px}
+.bar{height:6px;background:var(--accent);margin-bottom:2px}.fail .bar{background:#e66767}
+.hbar{display:grid;grid-template-columns:130px 1fr 28px;gap:8px;width:100%;border:0;background:none;text-align:left;align-items:center;padding:3px 0;font-weight:400}
+.hbar i{display:block;height:10px;background:#3987e5;border-radius:0 4px 4px 0}
+.hbar.on{color:var(--accent)}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px dotted var(--line);padding:5px;text-align:left}
+.scroll{overflow-x:auto}
+.legend div{display:flex;gap:6px;align-items:center}.dot{width:10px;height:10px;display:inline-block}
+details summary{cursor:pointer;font-weight:700}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>pydantic-patch <span style="color:var(--dim)">$ ingest</span> <span class="cursor"></span></h1>
+<p style="color:var(--dim)">Repairs broken structured output without inventing missing data. Numbers below come from your own runs.</p>
+
+<div class="grid k4" id="tiles"></div>
+<div class="grid k2">
+  <section class="panel"><h2>RESOLUTION BREAKDOWN</h2><div class="row" id="donut"></div></section>
+  <section class="panel"><h2>TOP FAILING PATHS (click to filter log)</h2><div id="bars"></div></section>
+</div>
+
+<section class="panel grid">
+  <div class="row" id="presets"><b>PRESETS</b></div>
+  <div class="row">
+    <label>schema <select id="schema"></select></label>
+    <label>models <select id="mode"><option value="mock">mock (rules, no key)</option><option value="live">live (Groq)</option></select></label>
+    <label>tries per model <select id="attempts"><option>1</option><option>2</option><option>3</option></select></label>
+  </div>
+  <textarea id="payload" spellcheck="false" aria-label="Payload" placeholder="paste a payload, or pick a preset"></textarea>
+  <details><summary>expected schema</summary><pre id="schemaDoc"></pre></details>
+  <div class="row"><button class="go" id="run" type="button">Run ▶</button>
+    <button id="resume" type="button" hidden>Send the remaining chunk</button><span id="msg" role="status"></span></div>
+</section>
+
+<div id="result" hidden>
+  <div class="grid k2">
+    <section class="panel"><h2>INPUT</h2><pre id="before"></pre></section>
+    <section class="panel"><h2 id="afterTitle">OUTPUT</h2><pre id="after"></pre></section>
+  </div>
+  <section class="panel grid"><h2>EXECUTION WATERFALL</h2><div id="wf"></div><h2>CHANGES</h2><div id="changes"></div></section>
+</div>
+
+<section class="panel grid">
+  <h2>DELIVERY LOG (last 50) <span id="filterNote"></span></h2>
+  <div class="scroll"><table><thead><tr><th>id</th><th>time</th><th>schema</th><th>result</th><th>reason</th><th>ms</th><th></th></tr></thead><tbody id="log"></tbody></table></div>
+</section>
+
+<details class="panel grid"><summary>Integrate: cURL / Python</summary>
+  <h2>cURL</h2><pre id="curl"></pre><button type="button" data-copy="curl">Copy cURL</button>
+  <h2>Python (standard library only)</h2><pre id="py"></pre><button type="button" data-copy="py">Copy Python</button>
+  <p><a href="/docs">API reference</a> · <a href="https://github.com/tameszn/pydantic-patch">source</a></p>
+</details>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const KINDS = [["untouched","untouched","#3987e5"],["tier1","tier 1 · rules","#d95926"],["tier2","tier 2 · small model","#199e70"],
+  ["tier3","tier 3 · large model","#c98500"],["partial","partial (cut off)","#d55181"],["quarantined","quarantined","#9085e9"]];
+let catalog, current = null, pending = "", runs = [], filter = null;
+
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids);
+  return n;
+}
+function sessionId() {
+  const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  try {
+    let id = localStorage.getItem("pp-session");
+    if (!id) localStorage.setItem("pp-session", (id = fresh()));
+    return id;
+  } catch { return fresh(); }
+}
+const SID = sessionId();
+async function api(path, options = {}) {
+  const res = await fetch(path, {...options, headers: {"Content-Type": "application/json", "X-Session": SID}});
+  const body = await res.json();
+  // 202, 422 and 502 still carry a full run record
+  if (!res.ok && !body.status) throw new Error(typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail));
+  return body;
+}
+
+function tiles(s) {
+  const items = [["Pass rate", s.pass_rate + "%", "runs that fully passed"],
+    ["Payload untouched", s.untouched_pct + "%", "input values unchanged in place"],
+    ["Tier-1 catch", s.tier1_catch_pct + "%", "broken runs solved by rules alone"],
+    ["Median latency", s.median_ms + " ms", s.total + " run(s)"]];
+  $("tiles").replaceChildren(...items.map(([k, v, d]) =>
+    el("div", {className: "panel tile", title: d}, el("span", {textContent: k}), el("b", {textContent: v}), el("span", {textContent: d}))));
+}
+
+function donut(s) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 42 42"); svg.setAttribute("width", "140"); svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Resolution breakdown, " + s.total + " runs");
+  const circle = (color, share, offset, label) => {
+    const c = document.createElementNS(NS, "circle");
+    Object.entries({cx: 21, cy: 21, r: 15.915, fill: "none", stroke: color, "stroke-width": 6,
+      "stroke-dasharray": share + " " + (100 - share), "stroke-dashoffset": 25 - offset}).forEach(([k, v]) => c.setAttribute(k, v));
+    const t = document.createElementNS(NS, "title"); t.textContent = label; c.append(t);
+    svg.append(c);
+  };
+  circle("#1c2433", 100, 0, "no runs yet");
+  let offset = 0;
+  const legend = el("div", {className: "legend"});
+  for (const [key, label, color] of KINDS) {
+    const n = s.resolution[key] || 0;
+    const share = s.total ? (100 * n) / s.total : 0;
+    if (n) { circle(color, Math.max(share - (share < 100 ? 0.8 : 0), 0.5), offset, label + ": " + n); offset += share; }
+    const dot = el("span", {className: "dot"}); dot.style.background = color;
+    legend.append(el("div", {}, dot, el("span", {textContent: label + " — " + n})));
+  }
+  $("donut").replaceChildren(svg, legend);
+}
+
+function bars(s) {
+  const max = s.top_locs.length ? s.top_locs[0][1] : 1;
+  $("bars").replaceChildren(...s.top_locs.map(([loc, n]) => {
+    const fill = el("i"); fill.style.width = (100 * n) / max + "%";
+    return el("button", {type: "button", className: "hbar" + (filter === loc ? " on" : ""), title: loc + ": " + n + " run(s)",
+      onclick: () => { filter = filter === loc ? null : loc; bars(s); log(); }},
+      el("span", {textContent: loc}), el("span", {}, fill), el("span", {textContent: n}));
+  }));
+  if (!s.top_locs.length) $("bars").textContent = "0 failures recorded";
+}
+
+function log() {
+  const shown = runs.filter((r) => !filter || r.result.lost.includes(filter) || r.result.errors.some((e) => e.loc === filter));
+  $("filterNote").textContent = filter ? "· filtered by " + filter : "";
+  $("log").replaceChildren(...shown.map((r) => {
+    const replay = el("button", {type: "button", textContent: "Replay", onclick: () => act(() => api("/runs/" + r.id + "/replay", {method: "POST"}), r.request)});
+    const open = el("button", {type: "button", textContent: "#" + r.id + (r.replay_of ? " ↻" + r.replay_of : ""), onclick: () => show({id: r.id, ...r.result}, r.request)});
+    return el("tr", {}, ...[open, new Date(r.created * 1000).toLocaleTimeString(), r.request.schema_name, r.result.resolution,
+      r.result.stop_reason || "", r.result.latency_ms, replay].map((c) => el("td", {}, c instanceof Node ? c : String(c))));
+  }));
+}
+
+async function refresh() {
+  const [s, r] = await Promise.all([api("/stats"), api("/runs")]);
+  runs = r; tiles(s); donut(s); bars(s); log();
+}
+
+function jsonLines(value, path = "", indent = 0, key = null, comma = "") {
+  const pad = " ".repeat(indent) + (key === null ? "" : JSON.stringify(key) + ": ");
+  if (value && typeof value === "object") {
+    const isList = Array.isArray(value);
+    const entries = Object.entries(value);
+    const out = [[pad + (isList ? "[" : "{"), path]];
+    entries.forEach(([k, v], i) => out.push(...jsonLines(v, path ? path + "." + k : k, indent + 2, isList ? null : k, i < entries.length - 1 ? "," : "")));
+    out.push([" ".repeat(indent) + (isList ? "]" : "}") + comma, null]);
+    return out;
+  }
+  return [[pad + JSON.stringify(value) + comma, path]];
+}
+const line = (text, cls, badge) => el("span", {className: "l " + cls}, text, ...(badge ? [el("span", {className: "badge", textContent: badge})] : []));
+
+function show(r, request) {
+  current = request;
+  $("result").hidden = false;
+  const byPath = Object.fromEntries(r.changes.map((c) => [c.path, c]));
+  const sources = new Set(r.changes.flatMap((c) => (c.from ? c.from.split(" + ") : [c.path])));
+  const errorAt = Object.fromEntries(r.errors.map((e) => [e.loc, e.type]));
+  if (r.lost.length) {
+    const raw = (request.payload + request.continuation).split("\n");
+    $("before").replaceChildren(...raw.map((t, i) => line(t, i === raw.length - 1 ? "lost" : "", i === raw.length - 1 ? "stream ends here" : "")));
+  } else {
+    $("before").replaceChildren(...(r.original === null ? [line(request.payload, "lost", "unreadable")] :
+      jsonLines(r.original).map(([t, p]) => line(t, sources.has(p) ? "was" : "", errorAt[p]))));
+  }
+  const out = r.data ?? r.partial_data;
+  $("afterTitle").textContent = {passed: "OUTPUT · 200 passed", partial: "PARTIAL · 202 do not treat as complete", quarantined: "DEAD LETTER · " + (r.stop_reason === "provider_error" ? "502" : "422")}[r.status];
+  const lines = out ? jsonLines(out).map(([t, p]) => {
+    const c = byPath[p];
+    return line(t, c ? "now" : "", c ? "tier " + (c.tier === 1 ? "1 rules" : c.tier) + " · " + c.kind : "");
+  }) : [line("Nothing released. Reason: " + r.stop_reason, "lost")];
+  if (r.status === "quarantined") {
+    for (const e of r.errors.filter((x) => x.type !== "schema_drift")) lines.push(line(e.loc, "lost", e.type));
+  }
+  for (const p of r.lost) lines.push(line("lost: " + p, "lost", "not recoverable"));
+  if (r.intact.length && r.status !== "passed") lines.push(line("intact: " + r.intact.join(", "), ""));
+  $("after").replaceChildren(...lines);
+  const longest = Math.max(...r.steps.map((s) => s.ms), 0.001);
+  $("wf").replaceChildren(...r.steps.map((s) => {
+    const bar = el("div", {className: "bar"}); bar.style.width = Math.max((100 * s.ms) / longest, 1) + "%";
+    return el("div", {className: "wf" + (s.ok ? "" : " fail")}, el("span", {textContent: (s.ok ? "✓ " : "✗ ") + s.stage}),
+      el("span", {className: "badge", textContent: s.tier ? "tier " + s.tier : "core"}),
+      el("div", {}, bar, el("span", {textContent: s.ms + " ms · " + s.note})));
+  }));
+  $("changes").replaceChildren(...(r.changes.length ? r.changes.map((c) => el("div", {},
+    "tier " + c.tier + " · " + c.kind + " · " + c.path + ": " + (c.from ? "moved from " + c.from : JSON.stringify(c.before) + " → " + JSON.stringify(c.after)))) : [el("div", {textContent: "none"})]));
+}
+
+async function act(call, request) {
+  $("msg").textContent = "running…";
+  try {
+    const r = await call();
+    show(r, request);
+    $("msg").textContent = "run #" + r.id + ": " + r.status + (r.error ? " (" + r.error + ")" : "");
+    $("resume").hidden = !(r.status === "partial" && pending && !request.continuation);
+    await refresh();
+  } catch (e) { $("msg").textContent = "error: " + e.message; }
+}
+
+function requestBody(continuation = "") {
+  return {schema_name: $("schema").value, payload: $("payload").value, continuation, mode: $("mode").value, attempts: Number($("attempts").value)};
+}
+function submit(continuation = "") {
+  const body = requestBody(continuation);
+  act(() => api("/ingest", {method: "POST", body: JSON.stringify(body)}), body);
+}
+function snippets() {
+  const json = JSON.stringify(requestBody());
+  $("curl").textContent = "curl -X POST " + location.origin + "/ingest \\\n  -H 'Content-Type: application/json' \\\n  -d '" + json.replaceAll("'", "'\\''") + "'";
+  $("py").textContent = "import json, urllib.error, urllib.request\n\nbody = " + JSON.stringify(json) +
+    "\nreq = urllib.request.Request(\"" + location.origin + "/ingest\", body.encode(), {\"Content-Type\": \"application/json\"})\ntry:\n    res = urllib.request.urlopen(req)\nexcept urllib.error.HTTPError as err:  # 422 and 502\n    res = err\nprint(res.status, json.load(res))";
+}
+function schemaDoc() { $("schemaDoc").textContent = JSON.stringify(catalog.schemas[$("schema").value], null, 2); }
+
+async function start() {
+  catalog = await api("/catalog");
+  $("schema").append(...Object.keys(catalog.schemas).map((n) => el("option", {textContent: n})));
+  $("mode").options[1].disabled = !catalog.live_enabled;
+  for (const p of catalog.presets) {
+    $("presets").append(el("button", {type: "button", textContent: p.label, onclick: () => {
+      $("schema").value = p.schema_name; $("payload").value = p.payload; pending = p.continuation || "";
+      schemaDoc(); snippets(); submit();
+    }}));
+  }
+  $("run").onclick = () => submit();
+  $("resume").onclick = () => submit(pending);
+  $("payload").oninput = () => { pending = ""; $("resume").hidden = true; snippets(); };
+  for (const id of ["schema", "mode", "attempts"]) $(id).onchange = () => { schemaDoc(); snippets(); };
+  for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () => {
+    try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = "Copied"; } catch { b.textContent = "Copy blocked"; }
+  };
+  schemaDoc(); snippets(); await refresh();
+}
+start().catch((e) => ($("msg").textContent = "error: " + e.message));
+</script>
+</body>
+</html>

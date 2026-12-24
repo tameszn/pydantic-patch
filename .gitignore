@@ -21,4 +21,4 @@ venv/
 htmlcov/
 .DS_Store
 Thumbs.db
-benchmark.txt
+benchmark.txtruns.db

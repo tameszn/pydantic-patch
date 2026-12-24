@@ -6,12 +6,15 @@ import importlib.util
 import os
 from dataclasses import asdict
 from datetime import date
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
+from api.console import router as console_router
 from pydantic_patch import (
     RetryPolicy,
     RunEvent,
@@ -104,7 +107,7 @@ class GuardRequest(BaseModel):
 # ---------------------------------------------------------------------------
 app = FastAPI(
     title="pydantic-patch API",
-    version="0.1.0",
+    version="0.2.0",
     description="Self-hosted guard(), escalation, and schema-drift observability service.",
 )
 
@@ -114,6 +117,14 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+app.include_router(console_router)
+
+
+@app.get("/", include_in_schema=False)
+def console_page() -> FileResponse:
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
 @app.get("/health")

@@ -70,3 +70,24 @@ for drift in summarize_drift(events, "Invoice"):
 
 `result.changes` lists every repair made by a rule or a model. `result.stop_reason` says why a repair stopped.
 Values written by a model are guesses: check them before trusting them.
+
+
+## Console
+
+```bash
+docker run --rm -p 127.0.0.1:8000:8000 -v pp-data:/data ghcr.io/tameszn/pydantic-patch:latest
+```
+
+Open http://localhost:8000. No API key needed: **mock mode** uses written rules in place of a model.
+For real models add `-e GROQ_API_KEY=... -e ALLOW_LIVE=1`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /ingest` | 200 passed, 202 partial, 422 quarantined, 502 provider failed |
+| `GET /runs` | Last 50 runs for your `X-Session` header |
+| `POST /runs/{id}/replay` | Run a stored payload again |
+
+- A cut-off payload is never marked passed. Lost data is reported; send the rest as `continuation`.
+- A model may say which old key matches a missing field. It cannot write the value of a moved field.
+- Runs, including payloads, are stored in `runs.db`. `X-Session` separates visitors but is not a login,
+  so do not send private data to a shared server.
