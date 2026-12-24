@@ -15,7 +15,7 @@ Field           Failure Rate   Top Error Code   Suggested Hint
 ---------------------------------------------------------------------------
 start_date      31%            date_parsing     Add ISO-8601 (YYYY-MM-DD) format & examples to Field(description=...)
 role            18%            literal_error    List exact allowed values in Field(description=...) or prompt
-
+```
 
 ## Quickstart: HTTP Adapter + Drift Analytics
 
@@ -60,4 +60,13 @@ for drift in summarize_drift(events, "Invoice"):
         f"- {drift.loc}: rate={drift.failure_rate:.0%} "
         f"top_code={drift.top_code} -> {drift.suggested_hint}"
     )
-    
+```
+
+## What it will not do by default
+
+- Invent a missing or null value (`allow_fill_missing=True` to permit it).
+- Rewrite the whole object for cross-field or unreadable input (`allow_full_rewrite=True`).
+- Guess ambiguous dates or finish cut-off JSON.
+
+`result.changes` lists every repair made by a rule or a model. `result.stop_reason` says why a repair stopped.
+Values written by a model are guesses: check them before trusting them.
