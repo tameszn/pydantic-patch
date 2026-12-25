@@ -42,10 +42,14 @@ a{color:var(--accent)}
 </head>
 <body>
 <main>
-<div class="row" style="justify-content:space-between"><h1>pydantic-patch <span style="color:var(--dim)">$ ingest</span> <span class="cursor"></span></h1>
+<div class="row" style="justify-content:space-between"><h1>pydantic-patch <span class="cursor"></span></h1>
 <button type="button" id="openApi" aria-expanded="false">&lt;/&gt; API / Python snippet</button></div>
 <section class="panel grid" id="apiPanel" hidden>
-  <h2>SEND FROM YOUR APP · POST /ingest</h2>
+  <h2>OPTION 1 · NO CODE CHANGE: point your app's model address here</h2>
+  <pre id="base"></pre>
+  <div class="row"><button type="button" data-copy="base">Copy address</button><button type="button" id="watchProxy">Show those calls below</button></div>
+  <p style="color:var(--dim)">For OpenAI-style apps. Your key is passed on to the model provider. Answers that ask for JSON are checked; streams are watched, not changed. Calls are saved in this server's history.</p>
+  <h2>OPTION 2 · SEND ONE ANSWER: POST /ingest</h2>
   <pre id="py"></pre>
   <div class="row"><button type="button" data-copy="py">Copy Python</button><button type="button" data-copy="curl">Copy cURL</button><a href="/docs">API reference</a></div>
   <pre id="curl" hidden></pre>
@@ -66,18 +70,19 @@ a{color:var(--accent)}
 <section class="panel grid">
   <div class="row" id="presets"><b>PRESETS</b></div>
   <div class="row">
-    <label>schema <select id="schema"></select></label>
-    <label>Groq API key <input id="key" type="password" autocomplete="off" placeholder="optional"></label>
-    <span class="badge" id="modeBadge"></span>
-    <label>tries per model <select id="attempts"><option>1</option><option>2</option><option>3</option></select></label>
+    <label>schema <select id="schema"><option value="schemaless">Schemaless repair (no schema)</option><option value="custom">My schema</option></select></label>
+    <button type="button" id="infer">Auto-infer from payload</button>
   </div>
   <div id="customBox" hidden>
-    <label>schema name <input id="customName" value="MySchema" maxlength="80"></label>
-    <p style="color:var(--dim)">Get yours with: print(json.dumps(MyModel.model_json_schema())). Custom Python validators are not included.</p>
-    <textarea id="customSchema" spellcheck="false" aria-label="JSON Schema"></textarea>
+    <p style="color:var(--dim)">Expected schema: paste a Pydantic class, type shorthand like {"topic": "string", "tags": ["string"], "score": "number?"}, or JSON Schema.</p>
+    <textarea id="customSchema" spellcheck="false" aria-label="Expected schema"></textarea>
+    <div class="row">
+      <label>Groq API key <input id="key" type="password" autocomplete="off" placeholder="optional"></label>
+      <span class="badge" id="modeBadge"></span>
+      <label>tries per model <select id="attempts"><option>1</option><option>2</option><option>3</option></select></label>
+    </div>
   </div>
-  <textarea id="payload" spellcheck="false" aria-label="Payload" placeholder="paste a payload, or pick a preset"></textarea>
-  <details id="schemaDetails"><summary>expected schema</summary><pre id="schemaDoc"></pre></details>
+  <textarea id="payload" spellcheck="false" aria-label="Payload" placeholder="paste broken JSON and press Run"></textarea>
   <div class="row"><button class="go" id="run" type="button">Run ▶</button>
     <button id="resume" type="button" hidden>Send the remaining chunk</button><span id="msg" role="status"></span></div>
 </section>
@@ -85,7 +90,7 @@ a{color:var(--accent)}
 <div id="result" hidden>
   <div class="grid k2">
     <section class="panel"><h2>INPUT</h2><pre id="before"></pre></section>
-    <section class="panel"><h2 id="afterTitle">OUTPUT</h2><pre id="after"></pre></section>
+    <section class="panel"><div class="row" style="justify-content:space-between"><h2 id="afterTitle">OUTPUT</h2><button type="button" id="copyOut">Copy JSON</button></div><pre id="after"></pre></section>
   </div>
   <section class="panel grid"><h2>EXECUTION WATERFALL</h2><div id="wf"></div><h2>CHANGES</h2><div id="changes"></div></section>
 </div>
@@ -101,7 +106,7 @@ a{color:var(--accent)}
 const $ = (id) => document.getElementById(id);
 const KINDS = [["untouched","untouched","#3987e5"],["tier1","tier 1 · rules","#d95926"],["tier2","tier 2 · small model","#199e70"],
   ["tier3","tier 3 · large model","#c98500"],["partial","partial (cut off)","#d55181"],["quarantined","quarantined","#9085e9"]];
-let catalog, current = null, pending = "", runs = [], filter = null;
+let lastOutput = null, catalog, current = null, pending = "", runs = [], filter = null;
 
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);
@@ -218,6 +223,8 @@ function show(r, request) {
       jsonLines(r.original).map(([t, p]) => line(t, sources.has(p) ? "was" : "", errorAt[p]))));
   }
   const out = r.data ?? r.partial_data;
+  lastOutput = out;
+  $("copyOut").hidden = out === null; $("copyOut").textContent = "Copy JSON";
   $("afterTitle").textContent = {passed: "OUTPUT · 200 passed", partial: "PARTIAL · 202 do not treat as complete", quarantined: "DEAD LETTER · " + (r.stop_reason === "provider_error" ? "502" : "422")}[r.status];
   const lines = out ? jsonLines(out).map(([t, p]) => {
     const c = byPath[p];
@@ -252,19 +259,17 @@ async function act(call, request) {
 }
 
 function requestBody(continuation = "") {
-  const custom = $("schema").value === "custom";
-  const body = {schema_name: custom ? $("customName").value.trim() || "MySchema" : $("schema").value,
-    payload: $("payload").value, continuation, attempts: Number($("attempts").value)};
-  if (custom) body.json_schema = JSON.parse($("customSchema").value);
+  const body = {payload: $("payload").value, continuation, attempts: Number($("attempts").value)};
+  if ($("schema").value === "custom") body.schema_text = $("customSchema").value;
   return body;
 }
 function submit(continuation = "") {
-  let body;
-  try { body = requestBody(continuation); }
-  catch { $("msg").textContent = "error: the schema box is not valid JSON"; return; }
+  const body = requestBody(continuation);
+  if (!body.payload.trim()) { $("msg").textContent = "paste something first"; return; }
   act(() => api("/ingest", {method: "POST", body: JSON.stringify(body)}), body);
 }
 function snippets() {
+  $("base").textContent = location.origin + "/v1";
   $("py").textContent = [
     "import requests",
     "",
@@ -277,39 +282,48 @@ function snippets() {
     'data = MySchema.model_validate(res.json()["data"]) if res.status_code == 200 else None',
     "# 202 partial, 422 quarantined, 502 model provider failed: do not use the reply as complete",
   ].join("\n");
-  const example = {schema_name: "Payment", payload: '{"payment_id":"P1","amount":5}'};
-  $("curl").textContent = "curl -X POST " + location.origin + "/ingest -H 'Content-Type: application/json' -H 'X-Session-ID: " + SID + "' -d '" + JSON.stringify(example) + "'";
+  const example = {payload: "{'name': 'Asha', 'tags': ['a',]}"};
+  $("curl").textContent = "curl -X POST " + location.origin + "/ingest -H 'Content-Type: application/json' -H 'X-Session-ID: " + SID + "' -d '" + JSON.stringify(example).replaceAll("'", "'\\''") + "'";
 }
-function schemaDoc() {
-  const custom = $("schema").value === "custom";
-  $("customBox").hidden = !custom;
-  $("schemaDetails").hidden = custom;
-  if (!custom) $("schemaDoc").textContent = JSON.stringify(catalog.schemas[$("schema").value], null, 2);
+function schemaBox() {
+  $("customBox").hidden = $("schema").value !== "custom";
 }
 function modeBadge() {
   $("modeBadge").textContent = $("key").value.trim() ? "live · key sent to this server per run, not stored"
     : catalog.live_enabled ? "live · server key" : "mock (rules, no key)";
 }
 
-const EXAMPLE_SCHEMA = {type: "object", title: "ResearchBrief", required: ["topic", "confidence_score", "contradictions"],
-  properties: {topic: {type: "string"}, confidence_score: {type: "number"}, contradictions: {type: "array", items: {type: "string"}}}};
+function watch(session) {
+  $("session").value = session;
+  $("session").onchange();
+}
 
 async function start() {
   catalog = await api("/catalog");
-  $("schema").append(...Object.keys(catalog.schemas).map((n) => el("option", {textContent: n, value: n})),
-    el("option", {textContent: "My own (JSON Schema)", value: "custom"}));
-  $("customSchema").value = JSON.stringify(EXAMPLE_SCHEMA, null, 2);
   $("session").value = SID;
   for (const p of catalog.presets) {
     $("presets").append(el("button", {type: "button", textContent: p.label, onclick: () => {
-      $("schema").value = p.schema_name; $("payload").value = p.payload; pending = p.continuation || "";
-      schemaDoc(); submit();
+      $("schema").value = p.schema_text ? "custom" : "schemaless";
+      $("customSchema").value = p.schema_text; $("payload").value = p.payload; pending = p.continuation || "";
+      schemaBox(); submit();
     }}));
   }
+  $("infer").onclick = async () => {
+    try {
+      const r = await api("/infer", {method: "POST", body: JSON.stringify({payload: $("payload").value})});
+      $("customSchema").value = JSON.stringify(r.schema, null, 2);
+      $("schema").value = "custom"; schemaBox();
+      $("msg").textContent = "schema guessed from the payload: check the types, then Run";
+    } catch (e) { $("msg").textContent = "error: " + e.message; }
+  };
+  $("watchProxy").onclick = () => watch("proxy");
+  $("copyOut").onclick = async () => {
+    try { await navigator.clipboard.writeText(JSON.stringify(lastOutput, null, 2)); $("copyOut").textContent = "Copied"; } catch { $("copyOut").textContent = "Copy blocked"; }
+  };
   $("run").onclick = () => submit();
   $("resume").onclick = () => submit(pending);
   $("payload").oninput = () => { pending = ""; $("resume").hidden = true; };
-  $("schema").onchange = schemaDoc;
+  $("schema").onchange = schemaBox;
   $("key").oninput = modeBadge;
   $("session").onchange = () => { SID = $("session").value.trim() || sessionId(); $("session").value = SID; filter = null; $("result").hidden = true; snippets(); refresh(); };
   $("reset").onclick = async () => {
@@ -325,7 +339,7 @@ async function start() {
     try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = "Copied"; } catch { b.textContent = "Copy blocked"; }
   };
   setInterval(() => { if ($("live").checked && !document.hidden) refresh().catch(() => {}); }, 3000);
-  schemaDoc(); modeBadge(); snippets(); await refresh();
+  schemaBox(); modeBadge(); snippets(); await refresh();
 }
 start().catch((e) => ($("msg").textContent = "error: " + e.message));
 </script>

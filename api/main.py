@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
 from api.console import router as console_router
+from api.proxy import router as proxy_router
 from pydantic_patch import (
     RetryPolicy,
     RunEvent,
@@ -120,6 +121,7 @@ app.add_middleware(
 
 
 app.include_router(console_router)
+app.include_router(proxy_router)
 
 
 @app.get("/", include_in_schema=False)

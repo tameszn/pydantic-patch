@@ -114,3 +114,23 @@ if res.status_code == 200:
 - Unsupported schema features are rejected with 400.
 - Only status 200 is usable data. `DELETE /runs` clears your session.
 
+### Use it without changing your app's code
+
+Point an OpenAI-style client at the server and keep your own provider key:
+
+```bash
+GROQ_BASE_URL=http://localhost:8000/v1   # or base_url="http://localhost:8000/v1"
+```
+
+- Answers that ask for JSON are checked. Syntax and key naming style are repaired; no values are guessed.
+- An unsafe answer is returned as a `json_validate_failed` error, so existing retries run.
+- Plain text passes through; answers cut off at the token limit are flagged.
+- Streams pass through unchanged and are judged after they end. They are not repaired.
+- Tool calls are not checked. Calls appear in the console under session `proxy`, answers included.
+- The provider defaults to Groq. Set `UPSTREAM_BASE_URL` on the server for another one.
+
+### Console and `/ingest` without a schema
+
+Send only `{"payload": "..."}` to repair syntax. Add `schema_text` (a Pydantic class, type
+shorthand or JSON Schema) to validate. Class code is parsed, never executed.
+

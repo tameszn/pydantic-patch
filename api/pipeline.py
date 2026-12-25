@@ -8,7 +8,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from api.catalog import CATALOG, RULES
 from api.models_mock import MockCaller
-from api.recover import recover, strip_fences
+from api.recover import recover, strip_fences, unclosed
 from api.remap import apply_mapping, apply_rules, unmatched
 from pydantic_patch import RetryPolicy, guard
 from pydantic_patch.detect import parse_json
@@ -90,6 +90,8 @@ def run(
     else:
         data, syntax_error = parse_json(strip_fences(text))
         step("parse", 0, syntax_error is None, syntax_error or "JSON read")
+        if unclosed(text):
+            recovered, lost = True, ["end of text"]
 
     original = json.loads(json.dumps(data))
     final: Any = None

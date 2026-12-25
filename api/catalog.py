@@ -96,3 +96,18 @@ PRESETS = [
         ),
     },
 ]
+
+_SHAPE = json.dumps({"order_id": "string", "total": "number", "email": "string"}, indent=1)
+
+# What the console offers. Each one runs through the same API as your own input.
+EXAMPLES = [
+    {"label": "Broken JSON", "schema_text": "", "payload":
+        "Sure! Here is the data:\n```json\n{'name': 'Asha', 'tags': ['a', 'b',], 'active': True}\n```"},
+    {"label": "Cut-off stream", "schema_text": "",
+     "payload": '{"topic": "RAG", "findings": ["faster", "cheaper", "more acc',
+     "continuation": 'urate"]}'},
+    {"label": "Renamed keys", "schema_text": _SHAPE,
+     "payload": '{"orderID": "A-7", "Total": "1499", "Email": "a@example.com"}'},
+    {"label": "Missing fact -> 422", "schema_text": _SHAPE,
+     "payload": '{"order_id": "A-8", "total": 20}'},
+]

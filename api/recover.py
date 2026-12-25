@@ -15,6 +15,31 @@ def strip_fences(text: str) -> str:
     return _FENCE_RE.sub("", text.strip())
 
 
+def unclosed(text: str) -> bool:
+    """True if brackets or a string are still open. Works on loose JSON (single quotes)."""
+    start = min((i for i in (text.find("{"), text.find("[")) if i != -1), default=-1)
+    if start == -1:
+        return False
+    depth, quote, escaped = 0, "", False
+    for char in strip_fences(text[start:]):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = ""
+        elif char in "\"'":
+            quote = char
+        elif char in "{[":
+            depth += 1
+        elif char in "}]":
+            depth -= 1
+            if depth == 0:
+                return False
+    return True
+
+
 def recover(text: str) -> tuple[Any, list[str]] | None:
     """Return (partial_data, lost_paths) for a cut-off payload, or None if not cut off.
 
@@ -43,7 +68,13 @@ def recover(text: str) -> tuple[Any, list[str]] | None:
     while pos < len(body):
         match = _TOKEN_RE.match(body, pos)
         if not match:
-            break  # unfinished string or word
+            rest = body[pos:].strip()
+            unfinished = rest.startswith('"') or rest == "-" or any(
+                word.startswith(rest) for word in ("true", "false", "null")
+            )
+            if rest and not unfinished:
+                return None  # not strict JSON (e.g. single quotes), so not judged here
+            break
         kind, token = match.lastgroup, match[match.lastgroup]
         pos = match.end()
         if kind == "open":
