@@ -64,8 +64,9 @@ def run(
     mode: str = "mock",
     attempts: int = 1,
     caller: ModelCaller | None = None,
+    custom_model: type[BaseModel] | None = None,
 ) -> dict[str, Any]:
-    schema = CATALOG[schema_name]
+    schema = custom_model or CATALOG[schema_name]
     caller = caller or (MockCaller() if mode == "mock" else ProviderCaller())
     models = TIERS[mode]
     started = last = time.perf_counter()
@@ -98,7 +99,7 @@ def run(
     if not isinstance(data, dict):
         stop_reason = "unreadable"
     else:
-        ruled = apply_rules(data, RULES.get(schema_name, ()))
+        ruled = apply_rules(data, () if custom_model else RULES.get(schema_name, ()))
         changes += ruled
         if ruled:
             step("declared remap", 1, True, f"{len(ruled)} field(s) moved by written rules")

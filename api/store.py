@@ -57,6 +57,11 @@ def get(session: str, run_id: int) -> dict[str, Any] | None:
     return _row(row) if row else None
 
 
+def clear(session: str) -> int:
+    with closing(_connect()) as db, db:
+        return db.execute("DELETE FROM runs WHERE session=?", (session,)).rowcount
+
+
 def stats(session: str) -> dict[str, Any]:
     with closing(_connect()) as db:
         rows = db.execute("SELECT result FROM runs WHERE session=?", (session,)).fetchall()

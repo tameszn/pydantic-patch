@@ -79,7 +79,7 @@ docker run --rm -p 127.0.0.1:8000:8000 -v pp-data:/data ghcr.io/tameszn/pydantic
 ```
 
 Open http://localhost:8000. No API key needed: **mock mode** uses written rules in place of a model.
-For real models add `-e GROQ_API_KEY=... -e ALLOW_LIVE=1`.
+For real models, send your own key (below) or add `-e GROQ_API_KEY=... -e ALLOW_LIVE=1`.
 
 | Endpoint | Purpose |
 |---|---|
@@ -91,3 +91,26 @@ For real models add `-e GROQ_API_KEY=... -e ALLOW_LIVE=1`.
 - A model may say which old key matches a missing field. It cannot write the value of a moved field.
 - Runs, including payloads, are stored in `runs.db`. `X-Session` separates visitors but is not a login,
   so do not send private data to a shared server.
+
+### Use your own Pydantic model
+
+```python
+import requests
+
+res = requests.post(
+    "http://localhost:8000/ingest",
+    headers={"X-Session-ID": "my-app"},  # type the same name in the console's session box
+    json={"schema_name": "ResearchBrief", "json_schema": ResearchBrief.model_json_schema(),
+          "payload": raw_llm_output},
+    timeout=60,
+)
+if res.status_code == 200:
+    brief = ResearchBrief.model_validate(res.json()["data"])
+```
+
+- For real models send `X-API-Key: <Groq key>`. It is used for that request and not stored.
+  Without a key (and no server key) the run uses mock mode and says so in `mode`.
+- Custom Python validators are not part of JSON Schema, so validate again in your app, as above.
+- Unsupported schema features are rejected with 400.
+- Only status 200 is usable data. `DELETE /runs` clears your session.
+
