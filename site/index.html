@@ -18,7 +18,7 @@
       --shadow-sm: 4px 4px 0 var(--ink);
     }
 
-    * { box-sizing: border-box; }
+- { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -478,6 +478,7 @@
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="#quickstart">Self-Host with Docker</a>
+        <a class="btn btn-primary" href="https://pydantic-patch.onrender.com" target="_blank" rel="noopener noreferrer">Launch→</a>
         <a class="btn" href="https://github.com/tameszn/pydantic-patch" target="_blank" rel="noopener">GitHub Repo</a>
       </div>
     </section>
@@ -589,28 +590,35 @@ cp .env.example .env   # set GROQ_API_KEY or GEMINI_API_KEY
 docker compose up --build</pre>
         </div>
 
-        <p>Register schemas in <code>api/main.py</code> so callers reference them by name:</p>
+        <p>Pass dynamic schemas directly in the request (no manual registration required):</p>
         <div class="code-wrap">
           <button class="copy-btn" type="button">Copy</button>
           <pre>class Order(BaseModel):
     order_id: str
     currency: Literal["USD", "EUR", "GBP", "INR"]
-    amount: float = Field(gt=0)
-
-SCHEMAS = {"Order": Order}</pre>
+    amount: float = Field(gt=0)</pre>
         </div>
 
         <p>Send any raw LLM response from Python, Node, or Go:</p>
         <div class="code-wrap">
           <button class="copy-btn" type="button">Copy</button>
-          <pre>curl -X POST http://localhost:8000/v1/guard \
+          <pre>curl -X POST https://pydantic-patch.onrender.com/ingest \
   -H "Content-Type: application/json" \
   -d '{
     "schema_name": "Order",
-    "raw_text": "{\"order_id\": \"ORD-1\", \"currency\": \"usd\", \"amount\": 42}"
+    "json_schema": {
+      "type": "object",
+      "properties": {
+        "order_id": {"type": "string"},
+        "currency": {"type": "string", "enum": ["USD", "EUR", "GBP", "INR"]},
+        "amount": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "required": ["order_id", "currency", "amount"]
+    },
+    "payload": "{\"order_id\": \"ORD-1\", \"currency\": \"usd\", \"amount\": 42}"
   }'</pre>
         </div>
-        <p style="margin-bottom: 0;">Check recurring drift across calls at <code>GET http://localhost:8000/v1/drift</code>.</p>
+        <p style="margin-bottom: 0;">Inspect the telemetry log at <code>GET /runs</code>, or route OpenAI-compatible traffic through <code>https://pydantic-patch.onrender.com/v1</code>.</p>
       </div>
 
       <div id="tab-python" class="tab-panel">
@@ -638,7 +646,7 @@ print(result.ok, result.data, result.det_fixes, result.llm_calls)</pre>
       
 
       <div class="info-box">
-        <strong>Failure contract:</strong> When repair is unsafe or the budget runs out, you get <code>ok: false</code> with a <code>stop_reason</code>. Missing values are not invented unless you allow it. A failed provider call returns <code>HTTP 502</code>. Fixes for wrong values come from a model, so check the receipt.
+        <strong>Failure contract:</strong> HTTP status codes returned by the server: <code>200</code> (valid/healed), <code>202</code> (partial cut-off stream), <code>422</code> (quarantined missing facts), and <code>502</code> (upstream provider error). Missing values are not invented unless you allow it; fixes for wrong values come from a model, so check the receipt.
       </div>
     </section>
 
