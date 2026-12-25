@@ -124,7 +124,10 @@ app.include_router(console_router)
 
 @app.get("/", include_in_schema=False)
 def console_page() -> FileResponse:
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
+    return FileResponse(
+        Path(__file__).parent / "static" / "index.html",
+        headers={"Cache-Control": "no-cache"},  # always check for a newer page
+    )
 
 
 @app.get("/health")
