@@ -455,6 +455,37 @@
     .icons a:hover svg {
       fill: var(--accent);
     }
+    dialog {
+      width: min(720px, calc(100% - 24px));
+      max-height: 85vh;
+      padding: 0 24px 24px;
+      background: var(--surface);
+      color: var(--ink);
+      border: var(--border);
+      box-shadow: var(--shadow);
+    }
+    dialog::backdrop { background: rgba(31, 42, 55, 0.6); }
+    .doc-head { position: sticky; top: 0; background: var(--surface); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: var(--border); }
+    .doc-head h2 { margin: 0; }
+    dialog h3 { margin: 22px 0 6px; font-size: 1rem; }
+    dialog li { margin-bottom: 4px; }
+    dialog code { overflow-wrap: anywhere; }
+    .fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+    .fit .step h3 { margin: 0 0 8px; font-size: 0.95rem; }
+    .fit .step ul { margin: 0; padding-left: 18px; font-size: 0.9rem; }
+    .fit .step li { margin-bottom: 6px; }
+    #readme-open {
+      background: var(--accent);
+      color: #FFFFFF;
+      border: 2px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      padding: 6px 14px;
+      animation: nudge 2.4s ease-in-out 3;
+    }
+    #readme-open:hover, #readme-open:focus-visible { background: var(--ink); color: #FFFFFF; }
+    @keyframes nudge { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-4px); } 90% { transform: translateY(1px); } }
+    @media (prefers-reduced-motion: reduce) { #readme-open { animation: none; } }
+    .nav-links { align-items: center; flex-wrap: wrap; }
   </style>
 </head>
 <body>
@@ -462,6 +493,7 @@
     <nav>
       <a class="brand" href="#">pydantic-patch</a>
       <div class="nav-links">
+        <a href="#readme" id="readme-open">📖 Read me first</a>
         <a href="#how">How it works</a>
         <a href="#quickstart">Quickstart</a>
       </div>
@@ -470,11 +502,10 @@
     <section class="hero">
       <div class="badge-row">
         <span class="badge">Live demo · Self-hostable · Pydantic v2</span>
-        <span class="badge badge-outline">MIT License · Python 3.10+</span>
       </div>
-      <h1>Stop paying full-retry taxes for broken LLM JSON.</h1>
+      <h1>Catch broken JSON from LLMs before it breaks your app</h1>
       <p>
-        Models emit bad enum casing, stray markdown fences, and wrong field types—and retrying the whole prompt wastes tokens while risking valid fields. <code>pydantic-patch</code> fixes safe formatting bugs locally for free, patches only the failing paths, escalates across models on a strict budget, and logs which fields drift most.
+        AI models sometimes return JSON with small mistakes, or stop halfway. <code>pydantic-patch</code> fixes what is safe to fix and holds back the rest, so your app doesn't treat half an answer as a whole one. <a href="#readme" data-readme>Read me first</a>.
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="https://pydantic-patch.onrender.com" target="_blank" rel="noopener noreferrer">Open live console →</a>
@@ -684,6 +715,37 @@ print(result.ok, result.data, result.det_fixes, result.llm_calls)</pre>
       </table>
     </section>
 
+    <section id="fit">
+      <h2>Is this for you?</h2>
+      <div class="fit">
+        <div class="step">
+          <h3>It may help if</h3>
+          <ul>
+            <li>Your app asks a model for JSON</li>
+            <li>That JSON sometimes breaks or arrives cut off</li>
+            <li>You want to see which fields keep failing</li>
+          </ul>
+        </div>
+        <div class="step">
+          <h3>You may not need it if</h3>
+          <ul>
+            <li>Your app only shows normal text replies</li>
+            <li>Your provider's structured output already works reliably for you</li>
+            <li>Your own retry and validation code already handles failures</li>
+          </ul>
+        </div>
+        <div class="step">
+          <h3>It won't work if</h3>
+          <ul>
+            <li>You can't change your app's model address or code</li>
+            <li>Your data comes only through tool calls or the Responses API</li>
+            <li>You need it to judge whether an answer is true</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note-line">This is an early, independent project. Test it on your own data before relying on it.</p>
+    </section>
+
     <footer>
       <span class="mono">pydantic-patch · MIT License · self-hosted middleware</span>
       <div class="icons">
@@ -697,7 +759,61 @@ print(result.ok, result.data, result.det_fixes, result.llm_calls)</pre>
     </footer>
   </div>
 
+  <dialog id="readme" aria-labelledby="readme-title">
+    <div class="doc-head">
+      <h2 id="readme-title">Read me</h2>
+      <button class="btn" type="button" id="readme-close">Close</button>
+    </div>
+
+    <h3>What it does</h3>
+    <p>It sits between an AI model and your code. When the model's JSON has a small mistake, it fixes it. When the answer is incomplete or a required value is missing, it says so instead of guessing.</p>
+
+    <h3>Is it for you?</h3>
+    <p><strong>Yes</strong>, if you build an app that asks a model for JSON, for example to pull names, dates or order details out of text.</p>
+    <p><strong>You probably don't need it</strong> if your app only shows normal text replies, or your model's JSON never breaks.</p>
+
+    <h3>Try it (no setup)</h3>
+    <p>Use the box under "How it works" on this page, or open the <a href="https://pydantic-patch.onrender.com" target="_blank" rel="noopener">live console</a>, paste some model output and press Run.</p>
+
+    <h3>Connect your own app (one setting)</h3>
+    <ol>
+      <li>Open the live console and click <strong>API / Python snippet</strong>.</li>
+      <li>Copy your private address. It ends in <code>/v1</code>.</li>
+      <li>Set it as your app's base URL, for example <code>OPENAI_BASE_URL</code> or <code>GROQ_BASE_URL</code>. Keep your Groq key as it is.</li>
+      <li>Restart your app and use it normally. In the console, click <strong>Show those calls below</strong>.</li>
+    </ol>
+    <p>You need to be able to change that setting. Your app must use a Groq model through the OpenAI library. Groq's own library does not work with it.</p>
+
+    <h3>What you get back</h3>
+    <ul>
+      <li><strong>Passed:</strong> the format is right. It may have had a small fix.</li>
+      <li><strong>Held back:</strong> the JSON was incomplete or did not match. Your app gets an error it can retry.</li>
+      <li><strong>Cut off:</strong> normal text is passed on and marked as unfinished.</li>
+    </ul>
+
+    <h3>What it does not do</h3>
+    <ul>
+      <li>It checks the shape of an answer, not whether it is true.</li>
+      <li>It does not check tool calls or the Responses API.</li>
+      <li>It cannot fix streamed replies. It only checks them afterwards.</li>
+      <li>It cannot check an app you have no way to configure or change.</li>
+    </ul>
+
+    <h3>Your data</h3>
+    <p>On the hosted version, your key and the replies pass through the server. The key is not saved. Replies are saved, and the server owner or anyone with your private address can read them. Don't share that address. It is a free server, so the first request can take a minute and history can be lost.</p>
+    <p>For real users or private data, <a href="#quickstart" data-close>run your own copy</a>.</p>
+  </dialog>
+
   <script>
+    // Read me document (also opens from a link ending in #readme)
+    const readme = document.getElementById("readme");
+    const openReadme = () => { if (!readme.open) readme.showModal(); readme.scrollTop = 0; };
+    document.querySelectorAll("#readme-open, [data-readme]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); openReadme(); }));
+    document.getElementById("readme-close").addEventListener("click", () => readme.close());
+    readme.querySelector("[data-close]").addEventListener("click", () => readme.close());
+    readme.addEventListener("click", (e) => { if (e.target === readme) readme.close(); });
+    if (location.hash === "#readme") openReadme();
+
     // Copy buttons
     document.querySelectorAll(".copy-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
