@@ -48,7 +48,7 @@ a{color:var(--accent)}
   <h2>OPTION 1 · NO CODE CHANGE: point your app's model address here</h2>
   <pre id="base"></pre>
   <div class="row"><button type="button" data-copy="base">Copy address</button><button type="button" id="watchProxy">Show those calls below</button></div>
-  <p style="color:var(--dim)">For OpenAI-style apps. Your key is passed on to the model provider. Answers that ask for JSON are checked; streams are watched, not changed. Calls are saved in this server's history.</p>
+  <p style="color:var(--dim)">For OpenAI-style apps. Your key is passed on to the model provider. Answers that ask for JSON are checked; streams are watched, not changed. This address is private to you, so do not share it. The server's owner can see saved answers, so run your own copy for sensitive data.</p>
   <h2>OPTION 2 · SEND ONE ANSWER: POST /ingest</h2>
   <pre id="py"></pre>
   <div class="row"><button type="button" data-copy="py">Copy Python</button><button type="button" data-copy="curl">Copy cURL</button><a href="/docs">API reference</a></div>
@@ -123,7 +123,8 @@ function sessionId() {
     return id;
   } catch { return newId(); }
 }
-let SID = sessionId();
+const MINE = sessionId();  // private and hard to guess
+let SID = MINE;
 async function api(path, options = {}) {
   const headers = {"Content-Type": "application/json", "X-Session-ID": SID};
   if ($("key").value.trim()) headers["X-API-Key"] = $("key").value.trim();
@@ -269,7 +270,7 @@ function submit(continuation = "") {
   act(() => api("/ingest", {method: "POST", body: JSON.stringify(body)}), body);
 }
 function snippets() {
-  $("base").textContent = location.origin + "/v1";
+  $("base").textContent = location.origin + "/s/" + MINE + "/v1";
   $("py").textContent = [
     "import requests",
     "",
@@ -316,7 +317,7 @@ async function start() {
       $("msg").textContent = "schema guessed from the payload: check the types, then Run";
     } catch (e) { $("msg").textContent = "error: " + e.message; }
   };
-  $("watchProxy").onclick = () => watch("proxy");
+  $("watchProxy").onclick = () => watch(MINE);
   $("copyOut").onclick = async () => {
     try { await navigator.clipboard.writeText(JSON.stringify(lastOutput, null, 2)); $("copyOut").textContent = "Copied"; } catch { $("copyOut").textContent = "Copy blocked"; }
   };

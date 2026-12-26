@@ -24,6 +24,8 @@ def _connect() -> sqlite3.Connection:
 
 
 def save(session: str, request: dict, result: dict, replay_of: int | None = None) -> int:
+    if not session:
+        return 0  # anonymous calls are never kept, so nobody else can read them
     with closing(_connect()) as db, db:
         cursor = db.execute(
             "INSERT INTO runs (session, created, replay_of, request, result) VALUES (?,?,?,?,?)",

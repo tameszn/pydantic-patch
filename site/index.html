@@ -469,7 +469,7 @@
 
     <section class="hero">
       <div class="badge-row">
-        <span class="badge">Self-Hosted · Pydantic v2</span>
+        <span class="badge">Live demo · Self-hostable · Pydantic v2</span>
         <span class="badge badge-outline">MIT License · Python 3.10+</span>
       </div>
       <h1>Stop paying full-retry taxes for broken LLM JSON.</h1>
@@ -477,24 +477,25 @@
         Models emit bad enum casing, stray markdown fences, and wrong field types—and retrying the whole prompt wastes tokens while risking valid fields. <code>pydantic-patch</code> fixes safe formatting bugs locally for free, patches only the failing paths, escalates across models on a strict budget, and logs which fields drift most.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="#quickstart">Self-Host with Docker</a>
-        <a class="btn btn-primary" href="https://pydantic-patch.onrender.com" target="_blank" rel="noopener noreferrer">Launch→</a>
+        <a class="btn btn-primary" href="https://pydantic-patch.onrender.com" target="_blank" rel="noopener noreferrer">Open live console →</a>
+        <a class="btn" href="#try">Try it here</a>
+        <a class="btn" href="#quickstart">Connect your app</a>
         <a class="btn" href="https://github.com/tameszn/pydantic-patch" target="_blank" rel="noopener">GitHub Repo</a>
       </div>
     </section>
 
     <div class="metrics">
       <div class="metric">
-        <strong>&lt; 2ms</strong>
-        <span>local deterministic fix</span>
+        <strong>1 setting</strong>
+        <span>point your app's model address here</span>
       </div>
       <div class="metric">
-        <strong>100%</strong>
-        <span>of changed fields listed in a receipt</span>
+        <strong>200 · 202 · 422</strong>
+        <span>passed, cut off, held back</span>
       </div>
       <div class="metric">
-        <strong>0</strong>
-        <span>external telemetry calls</span>
+        <strong>MIT</strong>
+        <span>free and open source</span>
       </div>
     </div>
 
@@ -538,34 +539,39 @@
         </div>
       </div>
 
-      <div class="sandbox">
+      <div class="sandbox" id="try">
         <div class="trace-header">
           <span>Try a broken payload</span>
-          <span class="mono" style="font-size: 0.72rem; color: var(--accent);">client-side simulation</span>
+          <span class="mono" style="font-size: 0.72rem; color: var(--accent);">runs on the live server</span>
         </div>
         <div class="preset-row">
-          <button class="preset-btn active" type="button" data-preset="enum">Bad Enum</button>
-          <button class="preset-btn" type="button" data-preset="type">Wrong Type</button>
-          <button class="preset-btn" type="button" data-preset="fence">Markdown Fence</button>
+          <button class="preset-btn active" type="button" data-preset="broken">Broken JSON</button>
+          <button class="preset-btn" type="button" data-preset="cut">Cut-off reply</button>
+          <button class="preset-btn" type="button" data-preset="missing">Missing field</button>
         </div>
         <div class="sandbox-grid">
           <div>
-            <label for="sb-in">Raw LLM output</label>
+            <label for="sb-in">Model output (edit it)</label>
             <textarea id="sb-in" spellcheck="false"></textarea>
+            <label for="sb-schema" style="margin-top:10px">Expected shape (optional)</label>
+            <textarea id="sb-schema" spellcheck="false" style="min-height:60px"></textarea>
           </div>
           <div>
-            <label for="sb-out">Repair trace</label>
-            <div id="sb-out" class="sandbox-out"></div>
+            <label for="sb-out">Result</label>
+            <div id="sb-out" class="sandbox-out" role="status"></div>
           </div>
         </div>
+        <button class="btn btn-primary" type="button" id="sb-run" style="margin-top:12px">Run ▶</button>
+        <p style="font-size:0.8rem;margin:10px 0 0">Demo calls are not saved. Don't paste private data.</p>
       </div>
     </section>
 
     <section id="quickstart">
       <h2>Quickstart</h2>
       <p>
-        You run it yourself. Free fixes stay on your machine; model repairs send the failing data to the provider you choose.
+        <strong>Hosted:</strong> open the <a href="https://pydantic-patch.onrender.com" target="_blank" rel="noopener">live console</a>, press <em>API / Python snippet</em>, and copy your private address into your OpenAI-style app. Your provider key passes through that server. The first request after a quiet spell can take about a minute.
       </p>
+      <p><strong>Private:</strong> run your own copy, and your data goes only to your model provider.</p>
 
       <div class="tabs">
         <button class="tab-btn active" type="button" data-tab="docker">Docker (Self-Hosted API)</button>
@@ -576,9 +582,7 @@
         <p style="margin-top: 0;">Run a single container directly:</p>
         <div class="code-wrap">
           <button class="copy-btn" type="button">Copy</button>
-          <pre>docker run -d -p 127.0.0.1:8000:8000 \
-  -e GROQ_API_KEY=your_key \
-  ghcr.io/tameszn/pydantic-patch:latest</pre>
+          <pre>docker run -d -p 127.0.0.1:8000:8000 ghcr.io/tameszn/pydantic-patch:latest</pre>
         </div>
 
         <p>Or build locally with Compose:</p>
@@ -618,7 +622,7 @@ docker compose up --build</pre>
     "payload": "{\"order_id\": \"ORD-1\", \"currency\": \"usd\", \"amount\": 42}"
   }'</pre>
         </div>
-        <p style="margin-bottom: 0;">Inspect the telemetry log at <code>GET /runs</code>, or route OpenAI-compatible traffic through <code>https://pydantic-patch.onrender.com/v1</code>.</p>
+        <p style="margin-bottom: 0;">Apps that use JSON mode or JSON schema can skip this code and use the private <code>/v1</code> address from the console. Tool calls and the Responses API are not covered, and streams are checked but not repaired.</p>
       </div>
 
       <div id="tab-python" class="tab-panel">
@@ -719,61 +723,49 @@ print(result.ok, result.data, result.det_fixes, result.llm_calls)</pre>
       });
     });
 
-    // Client-side JSON sandbox
+    // Live sandbox: real requests, nothing simulated
+    const API = "https://pydantic-patch.onrender.com/ingest";
+    const SHAPE = '{"order_id": "string", "total": "number"}';
     const presets = {
-      enum: {
-        input: '{\n  "order_id": "ORD-1",\n  "currency": "usd",\n  "amount": 42\n}',
-        trace: 'DET FIX ($0): currency "usd" -> "USD"\nLLM CALLS: 0\n\nVALID:\n{"order_id":"ORD-1","currency":"USD","amount":42}'
-      },
-      type: {
-        input: '{\n  "order_id": "ORD-1",\n  "currency": "USD",\n  "amount": "forty-two"\n}',
-        trace: 'DETECT: amount failed numeric parsing\nLLM PATCH path=("amount",): {"amount": 42}\nLLM CALLS: 1 (scoped patch)\n\nVALID:\n{"order_id":"ORD-1","currency":"USD","amount":42}'
-      },
-      fence: {
-        input: '```json\n{\n  "order_id": "ORD-1",\n  "currency": "USD",\n  "amount": 42\n}\n```',
-        trace: 'DETECT: stripped markdown code fence\nDET FIX ($0): none needed\nLLM CALLS: 0\n\nVALID:\n{"order_id":"ORD-1","currency":"USD","amount":42}'
-      }
+      broken: { input: "```json\n{'order_id': 'A-1', 'total': 42,}\n```", schema: "" },
+      cut: { input: '{"order_id": "A-1", "items": ["pen", "note', schema: "" },
+      missing: { input: '{"order_id": "A-1"}', schema: SHAPE }
     };
-
-    const sbIn = document.getElementById("sb-in");
-    const sbOut = document.getElementById("sb-out");
+    const $ = (id) => document.getElementById(id);
 
     function setPreset(key) {
-      document.querySelectorAll(".preset-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.preset === key);
-      });
-      sbIn.value = presets[key].input;
-      sbOut.textContent = presets[key].trace;
+      document.querySelectorAll(".preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.preset === key));
+      $("sb-in").value = presets[key].input;
+      $("sb-schema").value = presets[key].schema;
+      $("sb-out").textContent = "Press Run.";
     }
 
-    document.querySelectorAll(".preset-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setPreset(btn.dataset.preset));
-    });
-
-    sbIn.addEventListener("input", () => {
-      const raw = sbIn.value.trim();
-      const cleaned = raw.replace(/^```(?:json)?\s*|\s*```$/g, "");
+    async function run() {
+      $("sb-run").disabled = true;
+      $("sb-out").textContent = "Running… the server may take a minute to wake up.";
       try {
-        const obj = JSON.parse(cleaned);
-        let det = 0;
-        let note = [];
-        if (cleaned !== raw) { note.push("DETECT: stripped markdown fence"); }
-        if (typeof obj.currency === "string" && /^[a-z]{3}$/.test(obj.currency)) {
-          obj.currency = obj.currency.toUpperCase();
-          det++;
-          note.push('DET FIX ($0): currency uppercased -> "' + obj.currency + '"');
-        }
-        if (typeof obj.amount !== "number") {
-          note.push('PATCH NEEDED: path=("amount",) expected number');
-        }
-        sbOut.textContent = (note.join("\n") || "VALID: no fixes required") +
-          "\n\nPARSED:\n" + JSON.stringify(obj, null, 2);
+        const res = await fetch(API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payload: $("sb-in").value, schema_text: $("sb-schema").value, mode: "mock" })
+        });
+        const r = await res.json();
+        if (!r.status) throw new Error(typeof r.detail === "string" ? r.detail : "request rejected");
+        const lines = [res.status + " " + r.status.toUpperCase()];
+        if (r.status === "passed") lines.push("", JSON.stringify(r.data, null, 2));
+        if (r.status === "partial") lines.push("Cut off. Do not treat this as complete:", "", JSON.stringify(r.partial_data, null, 2));
+        if (r.status === "quarantined") lines.push("Held back: " + (r.errors.map((e) => e.loc + " " + e.type).join(", ") || r.stop_reason));
+        $("sb-out").textContent = lines.join("\n");
       } catch (e) {
-        sbOut.textContent = "SYNTAX ERROR: " + e.message + "\n-> repair loop triggers on root";
+        $("sb-out").textContent = "Could not run: " + e.message;
+      } finally {
+        $("sb-run").disabled = false;
       }
-    });
+    }
 
-    setPreset("enum");
+    document.querySelectorAll(".preset-btn").forEach((b) => b.addEventListener("click", () => setPreset(b.dataset.preset)));
+    $("sb-run").addEventListener("click", run);
+    setPreset("broken");
   </script>
 </body>
 </html>

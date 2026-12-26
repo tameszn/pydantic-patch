@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import httpx
 import pytest
@@ -32,8 +33,9 @@ def provider(monkeypatch, content="", finish="stop", status=200, raw=None):
     monkeypatch.setattr(proxy, "TRANSPORT", httpx.MockTransport(handle))
 
 
-def ask(client, **extra):
-    return client.post("/v1/chat/completions", headers=AUTH, json={"model": "m", **extra})
+def ask(client, path="/v1/chat/completions", session="proxy", **extra):
+    headers = {**AUTH, "X-Session-ID": session} if session else AUTH
+    return client.post(path, headers=headers, json={"model": "m", **extra})
 
 
 def runs(client):
@@ -157,3 +159,20 @@ def test_infer_then_run(client):
     assert shape == {"topic": "string", "confidence": "string", "rows": [{"a": "integer", "b": "number?"}]}
     res = client.post("/ingest", json={"schema_text": json.dumps(shape), "payload": payload})
     assert res.status_code == 200
+
+
+def test_anonymous_calls_are_not_saved(client, monkeypatch):
+    provider(monkeypatch, "hi")
+    ask(client, session="")
+    client.post("/ingest", json={"payload": "{}"})
+    with sqlite3.connect(store.DB_PATH) as db:
+        assert not db.execute("SELECT name FROM sqlite_master WHERE name='runs'").fetchone()
+
+
+def test_private_address_keeps_its_own_history(client, monkeypatch):
+    provider(monkeypatch, "hi")
+    key = "a" * 32
+    assert ask(client, path=f"/s/{key}/v1/chat/completions", session="").status_code == 200
+    assert len(client.get("/runs", headers={"X-Session-ID": key}).json()) == 1
+    assert runs(client) == []
+    assert ask(client, path="/s/short/v1/chat/completions", session="").status_code == 400

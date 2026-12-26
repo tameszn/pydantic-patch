@@ -18,7 +18,7 @@ PRESET = {p["key"]: p for p in PRESETS}
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "runs.db"))
-    return TestClient(app)
+    return TestClient(app, headers={"X-Session": "me"})
 
 
 def body(key, **extra):

@@ -95,12 +95,18 @@ def _reject(result: dict) -> JSONResponse:
                   "type": "invalid_request_error", "code": "json_validate_failed"}})
 
 
+@router.post("/s/{key}/v1/chat/completions")  # private history, set by base URL alone
 @router.post("/v1/chat/completions")
 async def chat(
     request: Request,
     authorization: str = Header(default=""),
-    x_session_id: str = Header(default="proxy", max_length=64),
+    x_session_id: str = Header(default="", max_length=64),
+    key: str = "",
 ) -> Response:
+    if key and not 16 <= len(key) <= 64:
+        return JSONResponse({"error": {"message": "Copy the private address from the console"}},
+                            status_code=400)
+    x_session_id = key or x_session_id
     try:
         body = await request.json()
         wants_json, schema = _wants(body)

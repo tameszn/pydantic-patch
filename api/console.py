@@ -19,7 +19,7 @@ def session_id(
     x_session_id: str | None = Header(default=None, max_length=64),
     x_session: str | None = Header(default=None, max_length=64),
 ) -> str:
-    return x_session_id or x_session or "default"
+    return x_session_id or x_session or ""  # "" = do not save
 
 
 Session = Depends(session_id)
