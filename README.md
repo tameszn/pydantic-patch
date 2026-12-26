@@ -1,136 +1,75 @@
 # pydantic-patch
 
-Schema-drift observability and targeted repair for Pydantic v2 structured outputs.
+LLMs asked for JSON sometimes return something your Pydantic model rejects: a stray code fence, a trailing comma, `OrderID` where you expected `order_id`, or a reply that stops halfway.
 
-Instead of retrying an entire LLM generation when one field fails validation, `pydantic-patch` isolates the exact failing `loc` paths, applies free deterministic fixes first, sends a minimal patch prompt only for what broke, escalates across model tiers under a hard budget, and logs per-field drift across runs.
+`pydantic-patch` repairs what it can safely repair and holds back the rest, so your app does not treat incomplete data as complete. It records each checked result, so you can see what keeps failing.
 
----
+**Live demo:** https://pydantic-patch.onrender.com
 
-## Why It Matters
+## How it works
 
-Most validation failures repeat on the same 1–2 fields. Knowing *which* field keeps breaking—and *why*—is what lets you fix the schema instead of endlessly paying for retries.
+1. **Read** the output, fixing syntax problems and detecting cut-off replies.
+2. **Validate** it against your schema, if you provide one.
+3. **Repair** with rules first. Where a model is enabled, it is asked only about what failed.
+4. **Return** a clear result: passed, partial or rejected.
+
+A missing value is not filled in by default, and a cut-off reply is never marked as passed. A repair can still be wrong, especially when a model writes a value, so passing validation does not mean the data is correct.
+
+## Ways to use it
+
+### In front of your model
+
+For apps using OpenAI-style chat completions with JSON mode or JSON schema. Copy your private address from the console (**API / Python snippet**) and use it as the client's base URL:
 
 ```text
-Field           Failure Rate   Top Error Code   Suggested Hint
----------------------------------------------------------------------------
-start_date      31%            date_parsing     Add ISO-8601 (YYYY-MM-DD) format & examples to Field(description=...)
-role            18%            literal_error    List exact allowed values in Field(description=...) or prompt
+https://pydantic-patch.onrender.com/s/<your-id>/v1
 ```
 
-## Quickstart: HTTP Adapter + Drift Analytics
+- Syntax and key naming differences are repaired. No extra model calls are made.
+- An unsafe answer returns `400 json_validate_failed`, so your existing error handling runs.
+- Plain text passes through. Replies cut off at the token limit are flagged.
+- Streams are checked after they finish, but not changed.
+- Tool calls are not checked, and the Responses API is not supported.
 
-`pydantic-patch` separates **deterministic fixes** from **targeted LLM patches**, tracks **schema drift** even when a run eventually succeeds, and keeps the core package SDK-free via `HttpModelCaller`.
+The hosted server forwards to Groq. For another OpenAI-compatible provider, run your own copy with `UPSTREAM_BASE_URL` set.
 
-```python
-import json
+### One output at a time
 
-from pydantic import BaseModel, Field
+Paste it into the console, or send it to `POST /ingest`:
 
-from pydantic_patch import guard
-from pydantic_patch.adapters import HttpModelCaller
-from pydantic_patch.analytics import RunEvent, record_run, summarize_drift
-from pydantic_patch.policy import RetryPolicy
-
-
-class Invoice(BaseModel):
-    vendor: str
-    total: float = Field(gt=0)
-    currency: str = Field(pattern=r"^[A-Z]{3}$")
-
-
-caller = HttpModelCaller(base_url="http://localhost:11434/v1", api_key=None)
-policy = RetryPolicy(
-    models=["qwen2.5-coder:7b", "gpt-4o-mini"],
-    max_llm_repairs_per_model=1,
-    max_total_llm_calls=3,
-)
-events: list[RunEvent] = []
-
-messy_payload = json.dumps({"vendor": "Acme", "total": -12.5, "currency": "usd"})
-result = guard(Invoice, messy_payload, caller, policy)
-record_run(events, "Invoice", result)
-
-print(
-    f"ok={result.ok} model={result.model_used} "
-    f"det_fixes={result.det_fixes} llm_calls={result.llm_calls} escalations={result.escalations}"
-)
-
-for drift in summarize_drift(events, "Invoice"):
-    print(
-        f"- {drift.loc}: rate={drift.failure_rate:.0%} "
-        f"top_code={drift.top_code} -> {drift.suggested_hint}"
-    )
+```json
+{"payload": "<model output>", "schema_text": "<optional schema>"}
 ```
 
-## What it will not do by default
+The schema can be a simple Pydantic class, type shorthand such as `{"total": "number"}`, or JSON Schema. Class code is parsed, never executed. Custom validators and some advanced types are not supported, so keep validating in your app.
 
-- Invent a missing or null value (`allow_fill_missing=True` to permit it).
-- Rewrite the whole object for cross-field or unreadable input (`allow_full_rewrite=True`).
-- Guess ambiguous dates or finish cut-off JSON.
+| Status | Meaning |
+|---|---|
+| `200` | Passed. Use `data` |
+| `202` | Partial. Something was cut off |
+| `422` | Rejected. It could not be read or did not match |
+| `502` | The model provider failed |
 
-`result.changes` lists every repair made by a rule or a model. `result.stop_reason` says why a repair stopped.
-Values written by a model are guesses: check them before trusting them.
+Without a model key, only rules are used. To enable model repair, send a Groq key in `X-API-Key`. Add an `X-Session-ID` header if you want the run saved.
 
+### As a Python library
 
-## Console
+The core `guard()` function can be used without the server, with your own model caller. See [`examples/`](examples/).
+
+## Run it yourself
 
 ```bash
 docker run --rm -p 127.0.0.1:8000:8000 -v pp-data:/data ghcr.io/tameszn/pydantic-patch:latest
 ```
 
-Open http://localhost:8000. No API key needed: **mock mode** uses written rules in place of a model.
-For real models, send your own key (below) or add `-e GROQ_API_KEY=... -e ALLOW_LIVE=1`.
+Open http://localhost:8000.
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /ingest` | 200 passed, 202 partial, 422 quarantined, 502 provider failed |
-| `GET /runs` | Last 50 runs for your `X-Session` header |
-| `POST /runs/{id}/replay` | Run a stored payload again |
+## Data and privacy
 
-- A cut-off payload is never marked passed. Lost data is reported; send the rest as `continuation`.
-- A model may say which old key matches a missing field. It cannot write the value of a moved field.
-- Runs, including payloads, are stored in `runs.db`. `X-Session` separates visitors but is not a login,
-  so do not send private data to a shared server.
+On the hosted demo, your payloads and provider key pass through the server. Keys are not stored. Saved runs, including model answers, are visible to the server owner and to anyone who has your private address or session ID.
 
-### Use your own Pydantic model
+Run your own copy for sensitive data. The free hosted instance can be slow to wake and may lose history on restart.
 
-```python
-import requests
+## License
 
-res = requests.post(
-    "http://localhost:8000/ingest",
-    headers={"X-Session-ID": "my-app"},  # type the same name in the console's session box
-    json={"schema_name": "ResearchBrief", "json_schema": ResearchBrief.model_json_schema(),
-          "payload": raw_llm_output},
-    timeout=60,
-)
-if res.status_code == 200:
-    brief = ResearchBrief.model_validate(res.json()["data"])
-```
-
-- For real models send `X-API-Key: <Groq key>`. It is used for that request and not stored.
-  Without a key (and no server key) the run uses mock mode and says so in `mode`.
-- Custom Python validators are not part of JSON Schema, so validate again in your app, as above.
-- Unsupported schema features are rejected with 400.
-- Only status 200 is usable data. `DELETE /runs` clears your session.
-
-### Use it without changing your app's code
-
-Point an OpenAI-style client at the server and keep your own provider key:
-
-```bash
-GROQ_BASE_URL=http://localhost:8000/v1   # or base_url="http://localhost:8000/v1"
-```
-
-- Answers that ask for JSON are checked. Syntax and key naming style are repaired; no values are guessed.
-- An unsafe answer is returned as a `json_validate_failed` error, so existing retries run.
-- Plain text passes through; answers cut off at the token limit are flagged.
-- Streams pass through unchanged and are judged after they end. They are not repaired.
-- Tool calls are not checked. Calls appear in the console under session `proxy`, answers included.
-- The provider defaults to Groq. Set `UPSTREAM_BASE_URL` on the server for another one.
-
-### Console and `/ingest` without a schema
-
-Send only `{"payload": "..."}` to repair syntax. Add `schema_text` (a Pydantic class, type
-shorthand or JSON Schema) to validate. Class code is parsed, never executed.
-
+MIT
